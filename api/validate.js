@@ -10,6 +10,28 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey, {
     auth: { autoRefreshToken: false, persistSession: false }
 });
 
+// Simple in-memory rate limiting (resets on cold starts, but good enough for Vercel free tier)
+const rateLimitMap = new Map();
+const RATE_LIMIT_WINDOW = 60000; // 1 minute
+const RATE_LIMIT_MAX = 10; // Max 10 requests per minute per IP
+
+function checkRateLimit(ip) {
+    const now = Date.now();
+    const record = rateLimitMap.get(ip);
+    
+    if (!record || now - record.timestamp > RATE_LIMIT_WINDOW) {
+        rateLimitMap.set(ip, { count: 1, timestamp: now });
+        return true;
+    }
+    
+    if (record.count >= RATE_LIMIT_MAX) {
+        return false;
+    }
+    
+    record.count++;
+    return true;
+}
+
 // Generate device fingerprint hash
 function hashDeviceFingerprint(fingerprint) {
     return crypto.createHash('sha256').update(fingerprint).digest('hex');
@@ -487,7 +509,7 @@ function getScriptCode(tier) {
         const panel = document.createElement('div');
         panel.id = 'whisk-bulk-panel';
         panel.innerHTML = \`
-            <div style="position:fixed;top:10px;right:10px;width:350px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
+            <div style="position:fixed;top:10px;right:10px;width:380px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;max-height:90vh;overflow-y:auto;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <h3 style="margin:0;color:#888;">⚡ Whisk Bulk Prompter</h3>
@@ -496,20 +518,61 @@ function getScriptCode(tier) {
                     <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;">✕</button>
                 </div>
                 <div style="background:#16213e;padding:10px;border-radius:8px;margin-bottom:10px;text-align:center;">
-                    <span style="color:#888;font-size:12px;">Monthly Limit: </span>
+                    <span style="color:#888;font-size:12px;">Weekly Limit: </span>
                     <span id="whisk-remaining" style="color:#00d9ff;font-weight:bold;font-size:14px;">\${remainingCount}</span>
-                    <span style="color:#888;font-size:12px;"> / 10 remaining</span>
+                    <span style="color:#888;font-size:12px;"> / 5 remaining</span>
                 </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
-                <p style="color:#666;font-size:11px;margin:10px 0;">Free: 10 images/month. <a href="#" style="color:#00d9ff;">Upgrade to PRO for unlimited!</a></p>
                 <div id="whisk-progress" style="margin:10px 0;">
                     <div style="background:#16213e;border-radius:8px;overflow:hidden;height:16px;"><div id="whisk-progress-bar" style="height:100%;background:#666;width:0%;transition:width 0.3s;"></div></div>
                     <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:11px;">0/0</div>
                 </div>
-                <div style="display:flex;gap:10px;">
+                <div style="display:flex;gap:10px;margin-bottom:15px;">
                     <button id="whisk-start" style="flex:1;padding:12px;background:#444;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">▶ Start</button>
                     <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
                     <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
+                </div>
+                
+                <!-- PRO Upgrade Section -->
+                <div style="background:linear-gradient(135deg,#0f3460,#16213e);border:1px solid #e94560;border-radius:10px;padding:15px;margin-top:10px;">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+                        <span style="font-size:20px;">🚀</span>
+                        <h4 style="margin:0;color:#e94560;font-size:14px;">Upgrade to PRO</h4>
+                    </div>
+                    <div style="font-size:12px;color:#aaa;margin-bottom:12px;">
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                            <span style="color:#4ade80;">✓</span> <span>Unlimited Image Generation</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                            <span style="color:#4ade80;">✓</span> <span>Download All Images (Bulk)</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                            <span style="color:#4ade80;">✓</span> <span>CSV Import Support</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                            <span style="color:#4ade80;">✓</span> <span>Activity Log Panel</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <span style="color:#4ade80;">✓</span> <span>Priority Support</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <div style="flex:1;background:#1a1a2e;border-radius:8px;padding:10px;text-align:center;border:1px solid #333;">
+                            <div style="color:#888;font-size:10px;margin-bottom:4px;">MONTHLY</div>
+                            <div style="color:#00d9ff;font-weight:bold;font-size:16px;">Rs. 500</div>
+                            <div style="color:#666;font-size:9px;">/month</div>
+                        </div>
+                        <div style="flex:1;background:#1a1a2e;border-radius:8px;padding:10px;text-align:center;border:1px solid #e94560;position:relative;">
+                            <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);background:#e94560;color:#fff;font-size:8px;padding:2px 6px;border-radius:4px;">BEST VALUE</div>
+                            <div style="color:#888;font-size:10px;margin-bottom:4px;">YEARLY</div>
+                            <div style="color:#00d9ff;font-weight:bold;font-size:16px;">Rs. 2,500</div>
+                            <div style="color:#4ade80;font-size:9px;">Save Rs. 3,500!</div>
+                        </div>
+                    </div>
+                    <a href="mailto:tharu20060116@gmail.com?subject=Whisk%20PRO%20Upgrade&body=Hi!%20I%20want%20to%20upgrade%20to%20Whisk%20Bulk%20Prompter%20PRO.%0A%0AMy%20preferred%20plan:%20[Monthly/Yearly]" target="_blank" style="display:block;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;text-align:center;padding:12px;border-radius:8px;margin-top:12px;text-decoration:none;font-weight:bold;font-size:13px;">
+                        ✉️ Email to Upgrade
+                    </a>
+                    <div style="text-align:center;margin-top:8px;color:#666;font-size:10px;">tharu20060116@gmail.com</div>
                 </div>
             </div>
         \`;
@@ -526,7 +589,7 @@ function getScriptCode(tier) {
         });
         document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
         
-        console.log('Whisk FREE Ready - ' + remainingCount + ' images remaining this month');
+        console.log('Whisk FREE Ready - ' + remainingCount + ' images remaining this week');
     }
 
     function updateRemainingDisplay() {
@@ -550,7 +613,7 @@ function getScriptCode(tier) {
         updateRemainingDisplay();
         
         if (remainingCount <= 0) {
-            alert('Monthly limit reached! You have used all 10 free images this month.\\n\\nUpgrade to PRO for unlimited bulk generation!');
+            alert('Weekly limit reached! You have used all 5 free images this week.\\n\\nUpgrade to PRO for unlimited bulk generation!');
             return;
         }
         
@@ -560,7 +623,7 @@ function getScriptCode(tier) {
         // Limit prompts to remaining quota
         if (prompts.length > remainingCount) {
             prompts = prompts.slice(0, remainingCount);
-            alert('You can only generate ' + remainingCount + ' more images this month. Processing ' + remainingCount + ' prompts.');
+            alert('You can only generate ' + remainingCount + ' more images this week. Processing ' + remainingCount + ' prompts.');
         }
         
         isRunning = true; currentIndex = 0;
@@ -584,7 +647,7 @@ function getScriptCode(tier) {
 
         // Check remaining before each generation
         if (remainingCount <= 0) {
-            alert('Monthly limit reached!');
+            alert('Weekly limit reached!');
             stopProcess();
             return;
         }
@@ -647,9 +710,18 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
+    // Rate limiting check
+    const clientIp = req.headers['x-forwarded-for']?.split(',')[0] || req.headers['x-real-ip'] || 'unknown';
+    if (!checkRateLimit(clientIp)) {
+        return res.status(429).json({ 
+            valid: false, 
+            error: 'Too many requests. Please wait a moment and try again.' 
+        });
+    }
+
     try {
         const { licenseKey, deviceFingerprint } = req.body;
-        const ipAddress = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || 'unknown';
+        const ipAddress = clientIp;
         const userAgent = req.headers['user-agent'] || 'unknown';
 
         // Validate input
