@@ -11,7 +11,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
 // @grant        GM_addStyle
-// @connect      whisk-license-server.vercel.app
+// @connect      whisk-license-server-v458.vercel.app
 // @connect      *.vercel.app
 // ==/UserScript==
 
@@ -21,7 +21,7 @@
     // ==========================================
     // CONFIGURATION - UPDATE WITH YOUR VERCEL URL
     // ==========================================
-    const API_BASE = 'https://whisk-license-server.vercel.app';
+    const API_BASE = 'https://whisk-license-server-v458.vercel.app';
     const LICENSE_API = `${API_BASE}/api/validate`;
     const DECRYPT_API = `${API_BASE}/api/decrypt`;
     
