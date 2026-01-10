@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Whisk Bulk Prompter Pro - Licensed
 // @namespace    http://tampermonkey.net/
-// @version      5.0
+// @version      5.1
 // @description  Licensed bulk prompting tool for Whisk AI with server-side validation
 // @author       Thamindu Dev
 // @match        https://labs.google/fx/tools/whisk*
@@ -13,6 +13,8 @@
 // @grant        GM_addStyle
 // @connect      whisk-license-server-v458.vercel.app
 // @connect      *.vercel.app
+// @updateURL    https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js
+// @downloadURL  https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js
 // ==/UserScript==
 
 (function() {
