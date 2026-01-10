@@ -1,0 +1,15 @@
+{
+  "servers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--supabase-url",
+        "https://xynqpjlwrzwijmesywjp.supabase.co",
+        "--service-role-key",
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh5bnFwamx3cnp3aWptZXN5d2pwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODAzODE0MiwiZXhwIjoyMDgzNjE0MTQyfQ.-tanLlNFr4abEb6__mDMS6sihK2VQsMxQzvKCN5_fjs"
+      ]
+    }
+  }
+}
