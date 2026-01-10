@@ -45,9 +45,13 @@ export default async function handler(req, res) {
         const activeLicenses = licenses?.filter(l => l.status === 'active' && new Date(l.expires_at) > now) || [];
         const expiredLicenses = licenses?.filter(l => new Date(l.expires_at) < now) || [];
 
-        // Calculate revenue (Pro licenses at $49 each)
+        // Calculate revenue from notes field (LKR values)
         const paidProLicenses = proLicenses.filter(l => l.payment_status === 'paid');
-        const totalRevenue = paidProLicenses.length * 49;
+        const totalRevenue = paidProLicenses.reduce((sum, l) => {
+            // Parse LKR value from notes field (e.g., "Price: 5000 LKR")
+            const match = l.notes?.match(/Price:\s*(\d+)/i);
+            return sum + (match ? parseInt(match[1], 10) : 0);
+        }, 0);
 
         // Get validation logs stats
         const { count: todayValidations } = await supabase

@@ -210,7 +210,7 @@
         }
 
         .stat-card .change {
-            font-size: 12px;
+            font-size: 14px;
             margin-top: 10px;
         }
 
@@ -287,7 +287,7 @@
             background: var(--bg-secondary);
             color: var(--text-secondary);
             font-weight: 600;
-            font-size: 12px;
+            font-size: 14px;
             text-transform: uppercase;
         }
 
@@ -298,7 +298,7 @@
         .badge {
             padding: 4px 12px;
             border-radius: 20px;
-            font-size: 12px;
+            font-size: 14px;
             font-weight: 600;
         }
 
@@ -324,25 +324,33 @@
 
         .actions-cell {
             display: flex;
-            gap: 10px;
+            gap: 8px;
         }
 
         .actions-cell button {
-            padding: 6px 12px;
+            padding: 8px 14px;
             border-radius: 6px;
             border: none;
             cursor: pointer;
-            font-size: 12px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .actions-cell button:hover {
+            transform: scale(1.1);
         }
 
         .btn-edit {
             background: var(--bg-secondary);
             color: var(--text-primary);
+            border: 1px solid var(--border);
         }
 
         .btn-delete {
             background: rgba(233, 69, 96, 0.2);
             color: var(--accent-red);
+            border: 1px solid var(--accent-red);
         }
 
         /* Modal */
@@ -450,7 +458,7 @@
         }
 
         .activity-details .time {
-            font-size: 12px;
+            font-size: 14px;
             color: var(--text-secondary);
         }
 
@@ -553,9 +561,9 @@
                         <div class="change positive">↑ 23% from yesterday</div>
                     </div>
                     <div class="stat-card">
-                        <div class="label">Revenue</div>
+                        <div class="label">Revenue (LKR)</div>
                         <div class="value" id="stat-revenue" style="color: var(--accent-yellow);">--</div>
-                        <div class="change positive">↑ 15% from last month</div>
+                        <div class="change positive">Total earnings</div>
                     </div>
                 </div>
 
@@ -667,20 +675,26 @@
                     <div class="form-group">
                         <label>Tier</label>
                         <select id="licenseTier">
-                            <option value="pro">Pro ($49/year)</option>
+                            <option value="pro">Pro</option>
                             <option value="free">Free</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Max Activations</label>
-                        <input type="number" id="licenseActivations" value="3" min="1" max="10">
+                        <label>Price (LKR)</label>
+                        <input type="number" id="licensePrice" value="0" min="0" placeholder="e.g. 2500">
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
+                        <label>Max Activations</label>
+                        <input type="number" id="licenseActivations" value="3" min="1" max="10">
+                    </div>
+                    <div class="form-group">
                         <label>Valid Days</label>
                         <input type="number" id="licenseDays" value="365" min="1">
                     </div>
+                </div>
+                <div class="form-row">
                     <div class="form-group">
                         <label>Payment Status</label>
                         <select id="licensePaymentStatus">
@@ -690,10 +704,9 @@
                             <option value="refunded">Refunded</option>
                         </select>
                     </div>
-                </div>
-                <div class="form-group">
-                    <label>Notes</label>
-                    <input type="text" id="licenseNotes" placeholder="Internal notes...">
+                    <div class="form-group">
+                        <label>Notes</label>
+                        <input type="text" id="licenseNotes" placeholder="Internal notes...">
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
@@ -797,7 +810,7 @@
                 document.getElementById('stat-total').textContent = stats.overview.totalLicenses;
                 document.getElementById('stat-pro').textContent = stats.overview.proLicenses;
                 document.getElementById('stat-active').textContent = stats.validations.today;
-                document.getElementById('stat-revenue').textContent = `$${stats.overview.totalRevenue.toLocaleString()}`;
+                document.getElementById('stat-revenue').textContent = `Rs. ${stats.overview.totalRevenue.toLocaleString()}`;
 
                 // Update chart
                 updateChart(stats.chartData);
@@ -931,7 +944,7 @@
 
                 return `
                     <tr>
-                        <td><code style="font-size: 11px;">${license.licenseKey}</code></td>
+                        <td><code style="font-size: 13px;">${license.licenseKey}</code></td>
                         <td>${license.email}</td>
                         <td>${tierBadge}</td>
                         <td>${statusBadge} ${paymentBadge}</td>
@@ -1049,11 +1062,17 @@ Enjoy! ⚡`;
             const editKey = document.getElementById('editLicenseKey').value;
             const isEdit = !!editKey;
 
+            const priceLkr = document.getElementById('licensePrice').value || '0';
+            const notes = document.getElementById('licenseNotes').value || '';
+            const combinedNotes = priceLkr > 0 ? `Price: ${priceLkr} LKR | ${notes}` : notes;
+
             const data = {
                 email: document.getElementById('licenseEmail').value,
                 tier: document.getElementById('licenseTier').value,
                 maxActivations: document.getElementById('licenseActivations').value,
-                daysValid: document.getElementById('licenseDays').value
+                daysValid: document.getElementById('licenseDays').value,
+                paymentStatus: document.getElementById('licensePaymentStatus').value,
+                notes: combinedNotes
             };
 
             if (isEdit) {
@@ -1076,7 +1095,7 @@ Enjoy! ⚡`;
                     
                     const result = await response.json();
                     if (!isEdit) {
-                        alert(`License created!\n\nKey: ${result.license.licenseKey}`);
+                        alert(`License created!\\n\\nKey: ${result.license.licenseKey}\\nPrice: LKR ${priceLkr}`);
                     }
                 } else {
                     const error = await response.json();
