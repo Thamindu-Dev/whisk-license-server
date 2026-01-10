@@ -680,15 +680,25 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Price (LKR)</label>
-                        <input type="number" id="licensePrice" value="0" min="0" placeholder="e.g. 2500">
+                        <label>Subscription</label>
+                        <select id="licenseSubscription">
+                            <option value="monthly">Monthly</option>
+                            <option value="yearly">Yearly</option>
+                            <option value="lifetime">Lifetime</option>
+                        </select>
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
+                        <label>Price (LKR)</label>
+                        <input type="number" id="licensePrice" value="0" min="0" placeholder="e.g. 2500">
+                    </div>
+                    <div class="form-group">
                         <label>Max Activations</label>
                         <input type="number" id="licenseActivations" value="3" min="1" max="10">
                     </div>
+                </div>
+                <div class="form-row">
                     <div class="form-group">
                         <label>Valid Days</label>
                         <input type="number" id="licenseDays" value="365" min="1">
@@ -720,7 +730,8 @@
     <div class="modal-overlay" id="actionsModal">
         <div class="modal" style="width: 600px;">
             <h2>⚡ License Actions</h2>
-            <p id="actionsLicenseKey" style="color: var(--accent); margin-bottom: 20px; font-family: monospace;"></p>
+            <p id="actionsLicenseKey" style="color: var(--accent); margin-bottom: 10px; font-family: monospace;"></p>
+            <p id="actionsSubscriptionType" style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;"></p>
             
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
                 <button class="btn" onclick="licenseAction('suspend')" style="background: var(--accent-yellow); color: #000;">⏸️ Suspend</button>
@@ -728,7 +739,16 @@
                 <button class="btn" onclick="licenseAction('upgrade')" style="background: var(--accent); color: #000;">⬆️ Upgrade to PRO</button>
                 <button class="btn" onclick="licenseAction('downgrade')" style="background: var(--bg-secondary);">⬇️ Downgrade to FREE</button>
                 <button class="btn" onclick="licenseAction('clear-activations')" style="background: var(--bg-secondary);">🔄 Clear Activations</button>
-                <button class="btn" onclick="extendLicense()" style="background: var(--bg-secondary);">📅 Extend +30 Days</button>
+                <button class="btn" onclick="extendLicense()" style="background: var(--bg-secondary);">📅 Custom Extend</button>
+            </div>
+
+            <div style="border-top: 1px solid var(--border); padding-top: 15px; margin-top: 15px;">
+                <h4 style="color: var(--text-secondary); margin-bottom: 10px;">📅 Quick Extend</h4>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button class="btn" onclick="quickExtend(30)" style="background: var(--accent); color: #000;">+1 Month</button>
+                    <button class="btn" onclick="quickExtend(365)" style="background: var(--accent-green); color: #000;">+1 Year</button>
+                    <button class="btn" onclick="setLifetime()" style="background: linear-gradient(135deg, #00d9ff, #00ff88); color: #000;">♾️ Lifetime</button>
+                </div>
             </div>
             
             <div style="border-top: 1px solid var(--border); padding-top: 15px; margin-top: 15px;">
@@ -1047,11 +1067,24 @@ Enjoy! ⚡`;
             const license = licensesData.find(l => l.licenseKey === licenseKey);
             if (!license) return;
 
+            // Ensure actions modal is closed when editing
+            try { closeActionsModal(); } catch (e) {}
+
             document.getElementById('modalTitle').textContent = 'Edit License';
             document.getElementById('editLicenseKey').value = licenseKey;
             document.getElementById('licenseEmail').value = license.email;
             document.getElementById('licenseTier').value = license.tier;
+            document.getElementById('licenseSubscription').value = license.subscriptionType || 'yearly';
             document.getElementById('licenseActivations').value = license.maxActivations;
+            
+            // Extract price from notes if available
+            const priceMatch = license.notes?.match(/Price:\s*(\d+)/i);
+            document.getElementById('licensePrice').value = priceMatch ? priceMatch[1] : '0';
+            
+            // Extract notes without price
+            const notesWithoutPrice = license.notes?.replace(/Price:\s*\d+\s*LKR\s*\|\s*/i, '') || '';
+            document.getElementById('licenseNotes').value = notesWithoutPrice;
+            
             document.getElementById('licenseModal').style.display = 'flex';
         }
 
@@ -1064,11 +1097,13 @@ Enjoy! ⚡`;
 
             const priceLkr = document.getElementById('licensePrice').value || '0';
             const notes = document.getElementById('licenseNotes').value || '';
+            const subscriptionType = document.getElementById('licenseSubscription').value;
             const combinedNotes = priceLkr > 0 ? `Price: ${priceLkr} LKR | ${notes}` : notes;
 
             const data = {
                 email: document.getElementById('licenseEmail').value,
                 tier: document.getElementById('licenseTier').value,
+                subscriptionType: subscriptionType,
                 maxActivations: document.getElementById('licenseActivations').value,
                 daysValid: document.getElementById('licenseDays').value,
                 paymentStatus: document.getElementById('licensePaymentStatus').value,
@@ -1095,7 +1130,7 @@ Enjoy! ⚡`;
                     
                     const result = await response.json();
                     if (!isEdit) {
-                        alert(`License created!\\n\\nKey: ${result.license.licenseKey}\\nPrice: LKR ${priceLkr}`);
+                        alert(`License created!\\n\\nKey: ${result.license.licenseKey}\\nSubscription: ${subscriptionType}\\nPrice: LKR ${priceLkr}`);
                     }
                 } else {
                     const error = await response.json();
@@ -1229,10 +1264,20 @@ Enjoy! ⚡`;
         // LICENSE ACTIONS MODAL
         // ===========================================
         let currentActionLicenseKey = '';
+        let currentActionLicense = null;
 
         function openActionsModal(licenseKey) {
+            // Ensure edit modal is closed when opening actions
+            try { closeModal(); } catch (e) {}
             currentActionLicenseKey = licenseKey;
+            currentActionLicense = licensesData.find(l => l.licenseKey === licenseKey);
             document.getElementById('actionsLicenseKey').textContent = licenseKey;
+            
+            // Show subscription type
+            const subType = currentActionLicense?.subscriptionType || 'yearly';
+            const subLabel = subType === 'lifetime' ? '♾️ Lifetime' : subType === 'monthly' ? '📅 Monthly' : '📆 Yearly';
+            document.getElementById('actionsSubscriptionType').textContent = `Subscription: ${subLabel}`;
+            
             document.getElementById('actionsModal').style.display = 'flex';
         }
 
@@ -1269,7 +1314,11 @@ Enjoy! ⚡`;
         async function extendLicense() {
             const days = prompt('Enter days to extend:', '30');
             if (!days) return;
-            
+            await quickExtend(parseInt(days));
+        }
+
+        async function quickExtend(days) {
+            if (!currentActionLicenseKey) return;
             try {
                 const response = await fetch(`${API_BASE}/api/admin/licenses`, {
                     method: 'PATCH',
@@ -1280,13 +1329,43 @@ Enjoy! ⚡`;
                     body: JSON.stringify({ 
                         action: 'extend', 
                         licenseKey: currentActionLicenseKey,
-                        days: parseInt(days)
+                        days: days
                     })
                 });
                 const result = await response.json();
                 if (result.success) {
-                    alert(result.message);
+                    alert(`✅ Extended by ${days} days!\nNew expiry: ${result.newExpiry}`);
                     loadDashboardData();
+                    closeActionsModal();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function setLifetime() {
+            if (!confirm('Set this license to LIFETIME (expires 2099)?')) return;
+            try {
+                const response = await fetch(`${API_BASE}/api/admin/licenses`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ 
+                        action: 'set-lifetime', 
+                        licenseKey: currentActionLicenseKey
+                    })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    alert('✅ License set to LIFETIME!');
+                    loadDashboardData();
+                    closeActionsModal();
+                } else {
+                    alert('Error: ' + result.error);
                 }
             } catch (error) {
                 alert('Error: ' + error.message);

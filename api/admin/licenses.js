@@ -64,6 +64,7 @@ export default async function handler(req, res) {
                     licenseKey: license.license_key,
                     email: license.email,
                     tier: license.tier,
+                    subscriptionType: license.subscription_type,
                     status: license.status,
                     expiresAt: license.expires_at,
                     maxActivations: license.max_activations,
@@ -90,20 +91,27 @@ export default async function handler(req, res) {
 
         // POST - Create new license
         if (req.method === 'POST') {
-            const { email, tier = 'pro', maxActivations = 3, daysValid = 365, paymentStatus = 'pending', paymentId, notes } = req.body;
+            const { email, tier = 'pro', subscriptionType = 'yearly', maxActivations = 3, daysValid = 365, paymentStatus = 'pending', paymentId, notes } = req.body;
 
             if (!email) {
                 return res.status(400).json({ error: 'Email is required' });
             }
 
             const licenseKey = generateLicenseKey(tier);
-            const expiresAt = new Date();
-            expiresAt.setDate(expiresAt.getDate() + parseInt(daysValid));
+            let expiresAt = new Date();
+            
+            // Set expiry based on subscription type
+            if (subscriptionType === 'lifetime') {
+                expiresAt = new Date('2099-12-31');
+            } else {
+                expiresAt.setDate(expiresAt.getDate() + parseInt(daysValid));
+            }
 
             const { data, error } = await supabase.from('licenses').insert({
                 license_key: licenseKey,
                 email,
                 tier,
+                subscription_type: subscriptionType,
                 max_activations: parseInt(maxActivations),
                 expires_at: expiresAt.toISOString().split('T')[0],
                 payment_status: paymentStatus,
@@ -120,6 +128,7 @@ export default async function handler(req, res) {
                     licenseKey: data.license_key,
                     email: data.email,
                     tier: data.tier,
+                    subscriptionType: data.subscription_type,
                     expiresAt: data.expires_at,
                     maxActivations: data.max_activations
                 }
@@ -128,7 +137,7 @@ export default async function handler(req, res) {
 
         // PUT - Update license
         if (req.method === 'PUT') {
-            const { licenseKey, email, tier, maxActivations, status, paymentStatus, notes } = req.body;
+            const { licenseKey, email, tier, subscriptionType, maxActivations, status, paymentStatus, notes } = req.body;
 
             if (!licenseKey) {
                 return res.status(400).json({ error: 'License key is required' });
@@ -137,6 +146,7 @@ export default async function handler(req, res) {
             const updates = {};
             if (email) updates.email = email;
             if (tier) updates.tier = tier;
+            if (subscriptionType) updates.subscription_type = subscriptionType;
             if (maxActivations) updates.max_activations = parseInt(maxActivations);
             if (status) updates.status = status;
             if (paymentStatus) updates.payment_status = paymentStatus;
@@ -220,10 +230,27 @@ export default async function handler(req, res) {
                     return res.status(200).json({ success: true, message: 'License downgraded to FREE' });
 
                 case 'extend':
-                    const newExpiry = new Date(license.expires_at);
+                    // Extend from current expiry if active, otherwise from today if expired
+                    const currentExpiry = new Date(license.expires_at);
+                    const today = new Date();
+                    const baseDate = currentExpiry < today ? today : currentExpiry;
+                    const newExpiry = new Date(baseDate);
                     newExpiry.setDate(newExpiry.getDate() + (parseInt(days) || 30));
-                    await supabase.from('licenses').update({ expires_at: newExpiry.toISOString().split('T')[0], updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
-                    return res.status(200).json({ success: true, message: `License extended by ${days || 30} days`, newExpiresAt: newExpiry.toISOString().split('T')[0] });
+                    await supabase.from('licenses').update({ 
+                        expires_at: newExpiry.toISOString().split('T')[0], 
+                        status: 'active',
+                        updated_at: new Date().toISOString() 
+                    }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: `License extended by ${days || 30} days`, newExpiry: newExpiry.toISOString().split('T')[0] });
+
+                case 'set-lifetime':
+                    await supabase.from('licenses').update({ 
+                        expires_at: '2099-12-31', 
+                        subscription_type: 'lifetime',
+                        status: 'active',
+                        updated_at: new Date().toISOString() 
+                    }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License set to LIFETIME (expires 2099)' });
 
                 case 'clear-activations':
                     await supabase.from('activations').update({ is_active: false }).eq('license_id', license.id);

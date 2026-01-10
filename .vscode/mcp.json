@@ -1,10 +1,15 @@
 {
-	"inputs": [],
 	"servers": {
-		"my-mcp-server-67995cea": {
+		"supabase": {
 			"type": "stdio",
 			"command": "npx",
-			"args": []
+			"args": [
+				"-y",
+				"@supabase/mcp-server-supabase@latest",
+				"--project-ref",
+				"xynqpjlwrzwijmesywjp"
+			],
+			"envFile": "${workspaceFolder}/.env"
 		}
 	}
 }
