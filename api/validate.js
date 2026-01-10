@@ -64,6 +64,7 @@ function getScriptCode(tier) {
     
     let prompts = [], currentIndex = 0, isRunning = false, results = [];
     let logPanel, progressBar;
+    let generatedImages = []; // Track all generated images for download
 
     // Utility
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -136,6 +137,10 @@ function getScriptCode(tier) {
                     </div>
                     <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;">✕</button>
                 </div>
+                <div style="background:#16213e;padding:8px 12px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+                    <span style="color:#888;font-size:12px;">Monthly Limit:</span>
+                    <span style="color:#00ff88;font-weight:bold;font-size:14px;">♾️ UNLIMITED</span>
+                </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
                 <div style="margin:10px 0;">
                     <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Or import CSV:</label>
@@ -151,6 +156,7 @@ function getScriptCode(tier) {
                     <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
                     <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;">📥</button>
                 </div>
+                <button id="whisk-download-all" style="width:100%;margin-top:10px;padding:12px;background:linear-gradient(135deg,#667eea,#764ba2);border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">⬇️ Download All Created (<span id="whisk-img-count">0</span>)</button>
                 <div id="whisk-log" style="margin-top:15px;max-height:120px;overflow-y:auto;font-size:11px;background:#000;padding:8px;border-radius:6px;"></div>
             </div>
         \`;
@@ -165,10 +171,13 @@ function getScriptCode(tier) {
             document.getElementById('whisk-prompts').value = '';
             logPanel.innerHTML = '';
             results = []; currentIndex = 0;
+            generatedImages = [];
             updateProgress();
+            updateImageCount();
             log('Cleared', 'info');
         });
         document.getElementById('whisk-export').addEventListener('click', exportResults);
+        document.getElementById('whisk-download-all').addEventListener('click', downloadAllImages);
         document.getElementById('whisk-csv').addEventListener('change', handleCSV);
         document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
         
@@ -239,9 +248,13 @@ function getScriptCode(tier) {
                 log('✓ Generated', 'success');
                 results.push({ prompt, status: 'success' });
 
+                // Wait for image to generate and capture it
                 const waitTime = randomDelay();
                 log('⏳ Waiting ' + (waitTime/1000).toFixed(0) + 's...', 'info');
                 await sleep(waitTime);
+                
+                // Capture any new images after generation
+                await captureNewImages();
 
                 currentIndex++;
                 updateProgress();
@@ -262,6 +275,71 @@ function getScriptCode(tier) {
                 await sleep(3000);
             }
         }
+    }
+
+    function updateImageCount() {
+        const countEl = document.getElementById('whisk-img-count');
+        if (countEl) countEl.textContent = generatedImages.length;
+    }
+
+    // Capture newly generated images after each prompt
+    async function captureNewImages() {
+        const imageSelectors = [
+            'img[src*="blob:"]',
+            'img[src*="generated"]',
+            'img[src*="lh3.googleusercontent"]',
+            'img[src*="data:image"]',
+            '.generated-image img',
+            '[class*="result"] img',
+            '[class*="output"] img'
+        ];
+        
+        for (const selector of imageSelectors) {
+            const images = document.querySelectorAll(selector);
+            images.forEach(img => {
+                if (img.src && !generatedImages.includes(img.src) && img.naturalWidth > 100) {
+                    generatedImages.push(img.src);
+                    log('📸 Captured image #' + generatedImages.length, 'success');
+                }
+            });
+        }
+        updateImageCount();
+    }
+
+    async function downloadAllImages() {
+        if (generatedImages.length === 0) {
+            // Try to find images on page now
+            await captureNewImages();
+            if (generatedImages.length === 0) {
+                alert('No images to download. Generate some images first!');
+                return;
+            }
+        }
+        
+        log('⬇️ Downloading ' + generatedImages.length + ' images...', 'info');
+        
+        for (let i = 0; i < generatedImages.length; i++) {
+            try {
+                const imgSrc = generatedImages[i];
+                const response = await fetch(imgSrc);
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'whisk-image-' + (i + 1) + '-' + Date.now() + '.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                log('Downloaded image ' + (i + 1) + '/' + generatedImages.length, 'success');
+                await sleep(500); // Small delay between downloads
+            } catch (err) {
+                log('Failed to download image ' + (i + 1) + ': ' + err.message, 'error');
+            }
+        }
+        
+        log('✅ Download complete!', 'success');
     }
 
     function exportResults() {
@@ -285,10 +363,11 @@ function getScriptCode(tier) {
     'use strict';
     const CONFIG = {
         tier: 'free',
-        maxPrompts: 10,
+        monthlyLimit: 10,
         minDelay: 30000,
         maxDelay: 40000,
         retryAttempts: 3,
+        apiUrl: 'https://whisk-license-server-v458.vercel.app/api/usage',
         inputSelectors: [
             "textarea[placeholder*='Describe']",
             "textarea[placeholder*='describe']",
@@ -304,9 +383,68 @@ function getScriptCode(tier) {
     };
     
     let prompts = [], currentIndex = 0, isRunning = false;
+    let remainingCount = CONFIG.monthlyLimit;
+    let deviceFingerprint = '';
 
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
+
+    // Generate device fingerprint
+    function generateFingerprint() {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.textBaseline = 'top';
+        ctx.font = '14px Arial';
+        ctx.fillText('fingerprint', 2, 2);
+        const canvasData = canvas.toDataURL();
+        const navigatorData = navigator.userAgent + navigator.language + screen.width + screen.height;
+        let hash = 0;
+        const str = canvasData + navigatorData;
+        for (let i = 0; i < str.length; i++) {
+            const char = str.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash;
+        }
+        return 'FREE_' + Math.abs(hash).toString(16);
+    }
+
+    // Server-side usage tracking
+    async function getUsageFromServer() {
+        try {
+            const response = await fetch(CONFIG.apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'get', deviceFingerprint, tier: 'free' })
+            });
+            const data = await response.json();
+            if (data.success) {
+                remainingCount = data.remaining;
+                return data;
+            }
+        } catch (e) {
+            console.error('Failed to get usage:', e);
+        }
+        return { remaining: remainingCount, used: 0, limit: CONFIG.monthlyLimit };
+    }
+
+    async function incrementUsageOnServer() {
+        try {
+            const response = await fetch(CONFIG.apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'increment', deviceFingerprint, tier: 'free' })
+            });
+            const data = await response.json();
+            if (data.success) {
+                remainingCount = data.remaining;
+                updateRemainingDisplay();
+            }
+            return data;
+        } catch (e) {
+            console.error('Failed to increment usage:', e);
+            return { success: false };
+        }
+    }
 
     function findElement(selectors, searchText = null) {
         for (let selector of selectors) {
@@ -335,7 +473,14 @@ function getScriptCode(tier) {
         });
     }
 
-    function createUI() {
+    async function createUI() {
+        // Generate fingerprint first
+        deviceFingerprint = generateFingerprint();
+        
+        // Get usage from server
+        const usage = await getUsageFromServer();
+        remainingCount = usage.remaining;
+
         const existing = document.getElementById('whisk-bulk-panel');
         if (existing) existing.remove();
 
@@ -350,8 +495,13 @@ function getScriptCode(tier) {
                     </div>
                     <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;">✕</button>
                 </div>
-                <textarea id="whisk-prompts" placeholder="Enter prompts (max 10)..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
-                <p style="color:#666;font-size:11px;margin:10px 0;">Free: Max 10 prompts. <a href="#" style="color:#00d9ff;">Upgrade to PRO</a></p>
+                <div style="background:#16213e;padding:10px;border-radius:8px;margin-bottom:10px;text-align:center;">
+                    <span style="color:#888;font-size:12px;">Monthly Limit: </span>
+                    <span id="whisk-remaining" style="color:#00d9ff;font-weight:bold;font-size:14px;">\${remainingCount}</span>
+                    <span style="color:#888;font-size:12px;"> / 10 remaining</span>
+                </div>
+                <textarea id="whisk-prompts" placeholder="Enter prompts..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
+                <p style="color:#666;font-size:11px;margin:10px 0;">Free: 10 images/month. <a href="#" style="color:#00d9ff;">Upgrade to PRO for unlimited!</a></p>
                 <div id="whisk-progress" style="margin:10px 0;">
                     <div style="background:#16213e;border-radius:8px;overflow:hidden;height:16px;"><div id="whisk-progress-bar" style="height:100%;background:#666;width:0%;transition:width 0.3s;"></div></div>
                     <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:11px;">0/0</div>
@@ -365,6 +515,8 @@ function getScriptCode(tier) {
         \`;
         document.body.appendChild(panel);
         
+        updateRemainingDisplay();
+        
         document.getElementById('whisk-start').addEventListener('click', startProcess);
         document.getElementById('whisk-stop').addEventListener('click', stopProcess);
         document.getElementById('whisk-clear').addEventListener('click', () => {
@@ -374,7 +526,15 @@ function getScriptCode(tier) {
         });
         document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
         
-        console.log('Whisk FREE Ready');
+        console.log('Whisk FREE Ready - ' + remainingCount + ' images remaining this month');
+    }
+
+    function updateRemainingDisplay() {
+        const el = document.getElementById('whisk-remaining');
+        if (el) {
+            el.textContent = remainingCount;
+            el.style.color = remainingCount > 3 ? '#00d9ff' : (remainingCount > 0 ? '#FF9800' : '#F44336');
+        }
     }
 
     function updateProgress() {
@@ -384,8 +544,24 @@ function getScriptCode(tier) {
     }
 
     async function startProcess() {
-        prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim()).slice(0, CONFIG.maxPrompts);
+        // Re-check from server before starting
+        const usage = await getUsageFromServer();
+        remainingCount = usage.remaining;
+        updateRemainingDisplay();
+        
+        if (remainingCount <= 0) {
+            alert('Monthly limit reached! You have used all 10 free images this month.\\n\\nUpgrade to PRO for unlimited bulk generation!');
+            return;
+        }
+        
+        prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim());
         if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
+        
+        // Limit prompts to remaining quota
+        if (prompts.length > remainingCount) {
+            prompts = prompts.slice(0, remainingCount);
+            alert('You can only generate ' + remainingCount + ' more images this month. Processing ' + remainingCount + ' prompts.');
+        }
         
         isRunning = true; currentIndex = 0;
         document.getElementById('whisk-start').style.display = 'none';
@@ -402,6 +578,13 @@ function getScriptCode(tier) {
 
     async function processQueue() {
         if (!isRunning || currentIndex >= prompts.length) {
+            stopProcess();
+            return;
+        }
+
+        // Check remaining before each generation
+        if (remainingCount <= 0) {
+            alert('Monthly limit reached!');
             stopProcess();
             return;
         }
@@ -424,9 +607,12 @@ function getScriptCode(tier) {
 
             submitBtn.click();
             console.log('Generated');
+            
+            // Increment usage on server
+            await incrementUsageOnServer();
 
             const waitTime = randomDelay();
-            console.log('Waiting ' + (waitTime/1000).toFixed(0) + 's...');
+            console.log('Waiting ' + (waitTime/1000).toFixed(0) + 's... (' + remainingCount + ' remaining this month)');
             await sleep(waitTime);
 
             currentIndex++;
