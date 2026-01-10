@@ -1,137 +1,164 @@
 # Whisk License Server
 
-License validation server for Whisk Bulk Prompter userscript.
+License validation server for Whisk Bulk Prompter userscript with server-side encryption and auto-update support.
 
 ## 📁 Project Structure
 
 ```
 whisk-license-server/
 ├── api/
-│   ├── validate.js        # License validation endpoint
+│   ├── validate.js        # License validation + encrypted code delivery
 │   ├── decrypt.js         # Code decryption endpoint
 │   ├── activate.js        # Device activation endpoint
+│   ├── version.js         # Version check + force-update API
 │   └── admin/
 │       ├── licenses.js    # Admin license management
 │       └── stats.js       # Dashboard statistics
 ├── admin/
 │   └── index.html         # Admin dashboard UI
 ├── userscript/
-│   └── whisk-bulk-prompter.user.js   # Tampermonkey script
+│   └── whisk-bulk-prompter.user.js   # Obfuscated Tampermonkey loader
 ├── package.json
 ├── vercel.json
 └── README.md
 ```
 
+## 🔒 Security Architecture
+
+```
+┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│  User Browser   │────▶│  Vercel Server   │────▶│    Supabase     │
+│  (Tampermonkey) │     │  (API Functions) │     │   (Database)    │
+└─────────────────┘     └──────────────────┘     └─────────────────┘
+        │                        │
+        │  1. Validate License   │
+        │◀──────────────────────▶│
+        │                        │
+        │  2. Get Encrypted Code │
+        │◀───────────────────────│
+        │                        │
+        │  3. Decrypt & Execute  │
+        │◀───────────────────────│
+```
+
+| Layer | Protection |
+|-------|------------|
+| **Loader Script** | 🔒 Obfuscated (variable names, base64 encoding) |
+| **API URLs** | 🔒 Base64 encoded in loader |
+| **Actual Code** | 🔒 AES-256-CBC encrypted on server |
+| **License Validation** | 🔒 Server-side with device fingerprinting |
+| **Updates** | 🔒 Force-update capability for critical fixes |
+
 ## 🗄️ Database (Supabase)
 
-This project uses Supabase PostgreSQL database with the following tables:
-
+Tables:
 - `licenses` - License keys and their details
 - `activations` - Device activations for each license
 - `validation_logs` - API request logs
 - `service_settings` - Global settings (service toggle, maintenance mode)
 
-## 🚀 Deployment Steps
+## 🚀 Deployment
 
 ### 1. Set up Supabase
 
 1. Create a project at [supabase.com](https://supabase.com)
-2. Note down your Project URL and Service Role Key
-3. Run the database migrations (tables should already be created)
+2. Note your Project URL and Service Role Key
 
-### 2. Install Vercel CLI
+### 2. Deploy to Vercel
 
-```bash
-npm install -g vercel
-```
-
-### 3. Login to Vercel
-
-```bash
-vercel login
-```
-
-### 4. Set Environment Variables in Vercel
-
-First, add secrets using Vercel CLI:
-
-```bash
-# Add Supabase URL
-vercel secrets add supabase-url "https://your-project.supabase.co"
-
-# Add Supabase Service Role Key
-vercel secrets add supabase-service-key "your-service-role-key"
-
-# Add Encryption Secret (generate a random string)
-vercel secrets add encryption-secret "your-random-32-char-secret-key"
-
-# Add Admin Secret (for admin dashboard)
-vercel secrets add admin-secret "your-admin-password"
-```
-
-### 5. Deploy
-
-```bash
-cd whisk-license-server
-vercel --prod
-```
-
-### 6. Verify Deployment
-
-After deployment, your endpoints will be available at:
-- `https://whisk-license-server.vercel.app/api/validate`
-- `https://whisk-license-server.vercel.app/api/activate`
-- `https://whisk-license-server.vercel.app/admin`
-
-## 🔧 Environment Variables
+1. Import GitHub repo at [vercel.com/new](https://vercel.com/new)
+2. Add Environment Variables:
 
 | Variable | Description |
 |----------|-------------|
-| `SUPABASE_URL` | Your Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | Supabase service role key (secret) |
-| `ENCRYPTION_SECRET` | Secret key for AES encryption |
-| `ADMIN_SECRET` | Password for admin dashboard |
+| `SUPABASE_URL` | `https://your-project.supabase.co` |
+| `SUPABASE_SERVICE_KEY` | Supabase service role key |
+| `ENCRYPTION_SECRET` | Random 32+ char string for AES |
+| `ADMIN_SECRET` | Admin dashboard password |
 
-## 📦 Install Userscript
+3. Deploy!
 
-1. Install [Tampermonkey](https://www.tampermonkey.net/) browser extension
-2. Click on Tampermonkey icon → Create new script
-3. Copy contents from `userscript/whisk-bulk-prompter.user.js`
-4. Save (Ctrl+S)
-
-## 🧪 Test Endpoints
+## 📡 API Endpoints
 
 ### Validate License
 ```bash
-curl -X POST https://whisk-license-server.vercel.app/api/validate \
-  -H "Content-Type: application/json" \
-  -d '{"licenseKey": "YOUR-LICENSE-KEY", "deviceFingerprint": "device-123"}'
+POST /api/validate
+Content-Type: application/json
+
+{
+  "licenseKey": "WHISK-PRO-2024-XXXXXXXX",
+  "deviceFingerprint": "device-id-123"
+}
 ```
 
-### Activate Device
+### Check Version (Force Update Support)
 ```bash
-curl -X POST https://whisk-license-server.vercel.app/api/activate \
-  -H "Content-Type: application/json" \
-  -d '{"licenseKey": "YOUR-LICENSE-KEY", "deviceFingerprint": "device-123", "deviceName": "My Browser"}'
+GET /api/version?v=5.0
+
+Response:
+{
+  "currentVersion": "5.2",
+  "minRequiredVersion": "5.0",
+  "forceUpdate": false,
+  "isOutdated": true,
+  "needsUpdate": false,
+  "downloadUrl": "https://..."
+}
 ```
 
 ### Admin Stats
 ```bash
-curl https://whisk-license-server.vercel.app/api/admin/stats \
-  -H "Authorization: Bearer YOUR-ADMIN-SECRET"
+GET /api/admin/stats
+Authorization: Bearer YOUR-ADMIN-SECRET
+```
+
+### Admin License Management
+```bash
+GET/POST/PUT/PATCH/DELETE /api/admin/licenses
+Authorization: Bearer YOUR-ADMIN-SECRET
+```
+
+## 🔄 Auto-Update System
+
+The userscript includes auto-update via Tampermonkey:
+
+```javascript
+// @updateURL    https://your-server.vercel.app/userscript/whisk-bulk-prompter.user.js
+// @downloadURL  https://your-server.vercel.app/userscript/whisk-bulk-prompter.user.js
+```
+
+### To Push Updates:
+
+1. **Edit** `userscript/whisk-bulk-prompter.user.js`
+2. **Bump** `@version` in header (e.g., `5.2` → `5.3`)
+3. **Push** to GitHub → Vercel auto-deploys
+4. Users get notified by Tampermonkey
+
+### To Force Critical Updates:
+
+Edit `api/version.js`:
+```javascript
+const versionInfo = {
+    currentVersion: '5.3',
+    minRequiredVersion: '5.2',  // Block older versions
+    forceUpdate: true,          // Force immediate update
+    updateMessage: 'Critical security fix required!'
+};
 ```
 
 ## 🛡️ Admin Dashboard
 
-Access the admin dashboard at `/admin`:
+Access at: `https://your-server.vercel.app/admin`
 
 Features:
-- View all licenses
-- Create/edit/delete licenses
-- Suspend/revoke licenses
-- View activation statistics
-- Toggle service on/off
-- Enable maintenance mode
+- ✅ View all licenses with counts
+- ✅ Create/edit/delete licenses
+- ✅ Suspend/revoke/reactivate licenses
+- ✅ Extend expiry dates
+- ✅ Upgrade/downgrade tiers
+- ✅ View activation statistics
+- ✅ Toggle service on/off
+- ✅ Enable maintenance mode
 
 ## ⚙️ License Tiers
 
@@ -144,12 +171,28 @@ Features:
 | Max Devices | 1 | 3 |
 | Validity | 30 days | 1 year |
 
+## 📦 Install Userscript
+
+**For Users:**
+1. Install [Tampermonkey](https://www.tampermonkey.net/)
+2. Open: `https://your-server.vercel.app/userscript/whisk-bulk-prompter.user.js`
+3. Click "Install"
+4. Enter license key when prompted
+
+**Install URL:**
+```
+https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js
+```
+
 ## 🔒 Security Notes
 
-- Keep `SUPABASE_SERVICE_KEY` secret - never expose it client-side
-- Use a strong, random `ENCRYPTION_SECRET` (32+ characters)
-- Use a strong `ADMIN_SECRET` for dashboard access
-- Service role key has full database access - protect it!
+- ⚠️ Keep `SUPABASE_SERVICE_KEY` secret - never expose client-side
+- ⚠️ Use strong `ENCRYPTION_SECRET` (32+ characters, random)
+- ⚠️ Use strong `ADMIN_SECRET` for dashboard
+- ✅ Actual code is AES-256-CBC encrypted
+- ✅ Loader script is obfuscated
+- ✅ Device fingerprinting prevents key sharing
+- ✅ Force-update blocks compromised versions
 
 ## 📄 License
 
