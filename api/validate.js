@@ -41,6 +41,78 @@ function getScriptCode(tier) {
     const CONFIG = { tier: 'pro', maxPrompts: 1000, autoDownload: true, batchSize: 50, delayBetweenPrompts: 2000 };
     let prompts = [], currentIndex = 0, isRunning = false, results = [];
 
+    // Wait for project page and prompt input to be ready
+    async function waitForProjectPage() {
+        console.log('Waiting for Whisk project page...');
+        
+        // Check if we're on the project page
+        const isProjectPage = () => window.location.href.includes('/project');
+        
+        // Wait for redirect to project page (max 30 seconds)
+        let attempts = 0;
+        while (!isProjectPage() && attempts < 60) {
+            await new Promise(r => setTimeout(r, 500));
+            attempts++;
+        }
+        
+        if (!isProjectPage()) {
+            console.log('Not on project page, waiting for user to navigate...');
+            // Set up a listener to initialize when URL changes
+            let lastUrl = window.location.href;
+            const urlChecker = setInterval(() => {
+                if (window.location.href !== lastUrl) {
+                    lastUrl = window.location.href;
+                    if (isProjectPage()) {
+                        clearInterval(urlChecker);
+                        setTimeout(initializeUI, 2000);
+                    }
+                }
+            }, 500);
+            return false;
+        }
+        
+        // Wait for the prompt textarea to appear
+        const promptSelectors = [
+            'textarea[placeholder*="prompt"]',
+            'textarea[placeholder*="Prompt"]',
+            'textarea[placeholder*="Describe"]',
+            'textarea[placeholder*="idea"]',
+            'textarea#nameInput',
+            'textarea'
+        ];
+        
+        attempts = 0;
+        let inputFound = false;
+        while (!inputFound && attempts < 30) {
+            for (const selector of promptSelectors) {
+                const el = document.querySelector(selector);
+                if (el && el.offsetParent !== null) {
+                    inputFound = true;
+                    console.log('Found prompt input:', selector);
+                    break;
+                }
+            }
+            if (!inputFound) {
+                await new Promise(r => setTimeout(r, 500));
+                attempts++;
+            }
+        }
+        
+        return inputFound;
+    }
+
+    async function initializeUI() {
+        const ready = await waitForProjectPage();
+        if (ready) {
+            // Remove existing panel if any
+            const existing = document.getElementById('whisk-bulk-panel');
+            if (existing) existing.remove();
+            
+            createUI();
+            console.log('Whisk Bulk Prompter PRO loaded!');
+        }
+    }
+
     function createUI() {
         const panel = document.createElement('div');
         panel.id = 'whisk-bulk-panel';
@@ -272,7 +344,7 @@ function getScriptCode(tier) {
         const a = document.createElement('a'); a.href = url; a.download = 'whisk-results-' + Date.now() + '.csv'; a.click();
     }
 
-    createUI(); console.log('Whisk Bulk Prompter PRO loaded!');
+    initializeUI();
 })();
         `;
     } else {
@@ -282,6 +354,49 @@ function getScriptCode(tier) {
     'use strict';
     const CONFIG = { tier: 'free', maxPrompts: 10, autoDownload: false, delayBetweenPrompts: 3000 };
     let prompts = [], currentIndex = 0, isRunning = false;
+
+    // Wait for /project page or input to be ready
+    async function waitForProjectPage() {
+        console.log('Waiting for Whisk project page...');
+        const promptSelectors = [
+            'textarea[placeholder*="prompt"]',
+            'textarea[placeholder*="Prompt"]',
+            'textarea[placeholder*="Describe"]',
+            'input[placeholder*="prompt"]',
+            '[role="textbox"]',
+            '[contenteditable="true"]',
+            'textarea'
+        ];
+        
+        let attempts = 0;
+        let inputFound = false;
+        while (!inputFound && attempts < 30) {
+            for (const selector of promptSelectors) {
+                const el = document.querySelector(selector);
+                if (el && el.offsetParent !== null) {
+                    inputFound = true;
+                    console.log('Found prompt input:', selector);
+                    break;
+                }
+            }
+            if (!inputFound) {
+                await new Promise(r => setTimeout(r, 500));
+                attempts++;
+            }
+        }
+        
+        return inputFound;
+    }
+
+    async function initializeUI() {
+        const ready = await waitForProjectPage();
+        if (ready) {
+            const existing = document.getElementById('whisk-bulk-panel');
+            if (existing) existing.remove();
+            createUI();
+            console.log('Whisk Bulk Prompter FREE loaded!');
+        }
+    }
 
     function createUI() {
         const panel = document.createElement('div');
@@ -453,7 +568,7 @@ function getScriptCode(tier) {
         }
     }
 
-    createUI(); console.log('Whisk Bulk Prompter FREE loaded!');
+    initializeUI();
 })();
         `;
     }
