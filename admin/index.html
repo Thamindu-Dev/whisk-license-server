@@ -371,6 +371,10 @@
             display: flex !important;
         }
 
+        .modal-overlay.show {
+            display: flex !important;
+        }
+
         .modal {
             background: var(--bg-card);
             padding: 30px;
@@ -379,6 +383,12 @@
             max-width: 90%;
             max-height: 90vh;
             overflow-y: auto;
+            position: relative;
+        }
+
+        .actions-modal {
+            width: 600px;
+            max-width: 95%;
         }
 
         .modal h2 {
@@ -871,8 +881,8 @@
     </div>
 
     <!-- License Actions Modal -->
-    <div class="modal-overlay" id="actionsModal">
-        <div class="modal" style="width: 600px; max-width: 95%;">
+    <div class="modal-overlay" id="actionsModal" style="display: none;">
+        <div class="modal actions-modal">
             <h2>⚡ License Actions</h2>
             <p id="actionsLicenseKey" style="color: var(--accent); margin-bottom: 10px; font-family: monospace; word-break: break-all; font-size: 12px;"></p>
             <p id="actionsSubscriptionType" style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;"></p>
@@ -1438,6 +1448,7 @@ Enjoy! ⚡`;
             const actionsModalEl = document.getElementById('actionsModal');
             
             console.log('Modal elements:', { actionsKeyEl, actionsSubEl, actionsModalEl });
+            console.log('Modal current style:', actionsModalEl ? window.getComputedStyle(actionsModalEl).display : 'not found');
             
             if (actionsKeyEl) actionsKeyEl.textContent = licenseKey;
             
@@ -1447,8 +1458,13 @@ Enjoy! ⚡`;
             if (actionsSubEl) actionsSubEl.textContent = `Subscription: ${subLabel}`;
             
             if (actionsModalEl) {
-                actionsModalEl.style.display = 'flex';
-                console.log('Modal display set to flex');
+                // Force display with multiple methods
+                actionsModalEl.style.setProperty('display', 'flex', 'important');
+                actionsModalEl.style.cssText = 'display: flex !important;';
+                actionsModalEl.classList.add('show');
+                console.log('Modal display set. New value:', window.getComputedStyle(actionsModalEl).display);
+                console.log('Modal visibility:', window.getComputedStyle(actionsModalEl).visibility);
+                console.log('Modal z-index:', window.getComputedStyle(actionsModalEl).zIndex);
             } else {
                 console.error('actionsModal element not found!');
             }
