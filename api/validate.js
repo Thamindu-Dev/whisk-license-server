@@ -111,7 +111,153 @@ function getScriptCode(tier) {
 
     function stopBulkProcess() { isRunning = false; document.getElementById('whisk-start').style.display = 'block'; document.getElementById('whisk-stop').style.display = 'none'; }
     function updateProgress() { const pct = ((currentIndex + 1) / prompts.length) * 100; document.getElementById('whisk-progress-bar').style.width = pct + '%'; document.getElementById('whisk-status').textContent = (currentIndex + 1) + ' / ' + prompts.length; }
-    async function processPrompt(prompt) { console.log('Processing:', prompt); await new Promise(r => setTimeout(r, 1000)); }
+    
+    async function processPrompt(prompt) {
+        console.log('Processing:', prompt);
+        
+        // Find Whisk input field - try multiple selectors
+        const selectors = [
+            'textarea[placeholder*="prompt"]',
+            'textarea[placeholder*="Prompt"]',
+            'textarea[placeholder*="Describe"]',
+            'textarea[aria-label*="prompt"]',
+            'textarea[aria-label*="Prompt"]',
+            'input[placeholder*="prompt"]',
+            'input[placeholder*="Prompt"]',
+            'textarea.mat-input-element',
+            'textarea[name="prompt"]',
+            'textarea[id*="prompt"]',
+            '.prompt-input textarea',
+            '[role="textbox"]',
+            'textarea',
+            'input[type="text"]'
+        ];
+        
+        let inputElement = null;
+        for (const selector of selectors) {
+            const el = document.querySelector(selector);
+            if (el && el.offsetParent !== null) { // Check if visible
+                inputElement = el;
+                console.log('Found input with selector:', selector);
+                break;
+            }
+        }
+        
+        if (!inputElement) {
+            throw new Error('Could not find Whisk input field');
+        }
+        
+        // Set the prompt value
+        inputElement.value = prompt;
+        inputElement.focus();
+        
+        // Trigger all possible events for React/Angular detection
+        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(eventType => {
+            const event = new Event(eventType, { bubbles: true, cancelable: true });
+            inputElement.dispatchEvent(event);
+        });
+        
+        // Also try InputEvent for modern frameworks
+        inputElement.dispatchEvent(new InputEvent('input', { 
+            bubbles: true, 
+            cancelable: true,
+            data: prompt,
+            inputType: 'insertText'
+        }));
+        
+        await new Promise(r => setTimeout(r, 500));
+        
+        // Find and click generate button
+        const buttonSelectors = [
+            'button[aria-label*="Generate"]',
+            'button[aria-label*="generate"]',
+            'button:has-text("Generate")',
+            'button:has-text("Create")',
+            'button:has-text("Whisk")',
+            'button[type="submit"]',
+            'button.generate-button',
+            'button.mat-raised-button',
+            'button[id*="generate"]',
+            'button.primary'
+        ];
+        
+        let generateButton = null;
+        for (const selector of buttonSelectors) {
+            // Handle :has-text pseudo-selector manually
+            if (selector.includes(':has-text')) {
+                const text = selector.match(/:has-text\\("(.+?)"\\)/)?.[1];
+                const buttons = Array.from(document.querySelectorAll('button'));
+                generateButton = buttons.find(btn => 
+                    btn.textContent.trim().toLowerCase().includes(text.toLowerCase()) && 
+                    btn.offsetParent !== null
+                );
+            } else {
+                const el = document.querySelector(selector);
+                if (el && el.offsetParent !== null) {
+                    generateButton = el;
+                }
+            }
+            if (generateButton) {
+                console.log('Found button with selector:', selector);
+                break;
+            }
+        }
+        
+        if (!generateButton) {
+            console.warn('Could not find generate button, trying Enter key');
+            // Fallback: simulate Enter key
+            const enterEvent = new KeyboardEvent('keydown', {
+                key: 'Enter',
+                code: 'Enter',
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+            });
+            inputElement.dispatchEvent(enterEvent);
+        } else {
+            generateButton.click();
+        }
+        
+        await new Promise(r => setTimeout(r, 2000));
+        
+        // Wait for image generation (look for loading indicator to disappear)
+        let attempts = 0;
+        while (attempts < 60) { // Max 60 seconds
+            const loadingIndicators = document.querySelectorAll('[role="progressbar"], .loading, .spinner, mat-spinner, mat-progress-spinner');
+            if (loadingIndicators.length === 0) {
+                console.log('Generation complete');
+                break;
+            }
+            await new Promise(r => setTimeout(r, 1000));
+            attempts++;
+        }
+        
+        // Auto-download if enabled
+        if (CONFIG.autoDownload) {
+            try {
+                const images = document.querySelectorAll('img[src*="blob:"], img[src*="data:"], img[src*="generated"]');
+                if (images.length > 0) {
+                    const latestImage = images[images.length - 1];
+                    const canvas = document.createElement('canvas');
+                    canvas.width = latestImage.naturalWidth;
+                    canvas.height = latestImage.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(latestImage, 0, 0);
+                    canvas.toBlob(blob => {
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'whisk-' + Date.now() + '.png';
+                        a.click();
+                    });
+                }
+            } catch (err) {
+                console.warn('Auto-download failed:', err);
+            }
+        }
+    }
+    
     function exportResults() {
         if (results.length === 0) { alert('No results to export'); return; }
         const csv = 'Prompt,Status,Error\\n' + results.map(r => '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"').join('\\n');
@@ -169,12 +315,129 @@ function getScriptCode(tier) {
             document.getElementById('whisk-progress-bar').style.width = pct + '%';
             document.getElementById('whisk-status').textContent = (i + 1) + ' / ' + prompts.length;
             console.log('Processing:', prompts[i]);
-            await new Promise(r => setTimeout(r, CONFIG.delayBetweenPrompts));
+            try { await processPrompt(prompts[i]); }
+            catch (err) { console.error('Error:', err.message); }
+            if (isRunning && i < prompts.length - 1) await new Promise(r => setTimeout(r, CONFIG.delayBetweenPrompts));
         }
         stopBulkProcess();
     }
 
     function stopBulkProcess() { isRunning = false; document.getElementById('whisk-start').style.display = 'block'; document.getElementById('whisk-stop').style.display = 'none'; }
+
+    async function processPrompt(prompt) {
+        console.log('Processing:', prompt);
+        
+        // Find Whisk input field - try multiple selectors
+        const selectors = [
+            'textarea[placeholder*="prompt"]',
+            'textarea[placeholder*="Prompt"]',
+            'textarea[placeholder*="Describe"]',
+            'textarea[aria-label*="prompt"]',
+            'textarea[aria-label*="Prompt"]',
+            'input[placeholder*="prompt"]',
+            'input[placeholder*="Prompt"]',
+            'textarea.mat-input-element',
+            'textarea[name="prompt"]',
+            'textarea[id*="prompt"]',
+            '.prompt-input textarea',
+            '[role="textbox"]',
+            'textarea',
+            'input[type="text"]'
+        ];
+        
+        let inputElement = null;
+        for (const selector of selectors) {
+            const el = document.querySelector(selector);
+            if (el && el.offsetParent !== null) {
+                inputElement = el;
+                console.log('Found input with selector:', selector);
+                break;
+            }
+        }
+        
+        if (!inputElement) {
+            throw new Error('Could not find Whisk input field');
+        }
+        
+        inputElement.value = prompt;
+        inputElement.focus();
+        
+        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(eventType => {
+            const event = new Event(eventType, { bubbles: true, cancelable: true });
+            inputElement.dispatchEvent(event);
+        });
+        
+        inputElement.dispatchEvent(new InputEvent('input', { 
+            bubbles: true, 
+            cancelable: true,
+            data: prompt,
+            inputType: 'insertText'
+        }));
+        
+        await new Promise(r => setTimeout(r, 500));
+        
+        const buttonSelectors = [
+            'button[aria-label*="Generate"]',
+            'button[aria-label*="generate"]',
+            'button:has-text("Generate")',
+            'button:has-text("Create")',
+            'button:has-text("Whisk")',
+            'button[type="submit"]',
+            'button.generate-button',
+            'button.mat-raised-button',
+            'button[id*="generate"]',
+            'button.primary'
+        ];
+        
+        let generateButton = null;
+        for (const selector of buttonSelectors) {
+            if (selector.includes(':has-text')) {
+                const text = selector.match(/:has-text\\("(.+?)"\\)/)?.[1];
+                const buttons = Array.from(document.querySelectorAll('button'));
+                generateButton = buttons.find(btn => 
+                    btn.textContent.trim().toLowerCase().includes(text.toLowerCase()) && 
+                    btn.offsetParent !== null
+                );
+            } else {
+                const el = document.querySelector(selector);
+                if (el && el.offsetParent !== null) {
+                    generateButton = el;
+                }
+            }
+            if (generateButton) {
+                console.log('Found button with selector:', selector);
+                break;
+            }
+        }
+        
+        if (!generateButton) {
+            console.warn('Could not find generate button, trying Enter key');
+            const enterEvent = new KeyboardEvent('keydown', {
+                key: 'Enter',
+                code: 'Enter',
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+            });
+            inputElement.dispatchEvent(enterEvent);
+        } else {
+            generateButton.click();
+        }
+        
+        await new Promise(r => setTimeout(r, 2000));
+        
+        let attempts = 0;
+        while (attempts < 60) {
+            const loadingIndicators = document.querySelectorAll('[role="progressbar"], .loading, .spinner, mat-spinner, mat-progress-spinner');
+            if (loadingIndicators.length === 0) {
+                console.log('Generation complete');
+                break;
+            }
+            await new Promise(r => setTimeout(r, 1000));
+            attempts++;
+        }
+    }
 
     createUI(); console.log('Whisk Bulk Prompter FREE loaded!');
 })();
