@@ -744,10 +744,8 @@
 
     <script>
         // Configuration
-        // Auto-detect local development vs production
-        const defaultApiBase = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
-            ? window.location.origin 
-            : 'https://your-project.vercel.app';
+        // Always default to the current origin so it works on any domain
+        const defaultApiBase = window.location.origin;
         let API_BASE = localStorage.getItem('apiBaseUrl') || defaultApiBase;
         let adminToken = '';
         let licensesData = [];
