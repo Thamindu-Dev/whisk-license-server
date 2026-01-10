@@ -1138,41 +1138,94 @@
 
         // Copy install instructions for client
         function copyInstallInstructions(licenseKey, email) {
-            const instructions = `⚡ Whisk Bulk Prompter Pro - Installation Guide
+            const instructions = `⚡ Whisk Bulk Prompter - Installation Guide
 
 Hello!
 
-Here are your installation instructions for Whisk Bulk Prompter Pro.
+Here are your installation instructions for Whisk Bulk Prompter.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+💻 DESKTOP (Windows/Mac/Linux)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 STEP 1: Install Tampermonkey Browser Extension
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+----------------------------------------------
 Chrome: https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo
 Firefox: https://addons.mozilla.org/firefox/addon/tampermonkey/
 Edge: https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd
 
 STEP 2: Install the Script
-━━━━━━━━━━━━━━━━━━━━━━━━━━
+--------------------------
 Click this link and then click "Install":
 👉 ${window.location.origin}/userscript/whisk-bulk-prompter.user.js
 
-STEP 3: Activate Your License
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📱 ANDROID PHONE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 1: Install Kiwi Browser
+----------------------------
+Download from Play Store: https://play.google.com/store/apps/details?id=com.kiwibrowser.browser
+
+STEP 2: Install Tampermonkey
+----------------------------
+1. Open Kiwi Browser
+2. Go to: chrome://extensions
+3. Enable "Developer mode" (top right)
+4. Go to: https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo
+5. Click "Add to Chrome"
+
+STEP 3: Install the Script
+--------------------------
+Open this link in Kiwi Browser and click "Install":
+👉 ${window.location.origin}/userscript/whisk-bulk-prompter.user.js
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📱 iPHONE / iPAD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 1: Install Orion Browser
+-----------------------------
+Download from App Store: https://apps.apple.com/app/orion-browser-by-kagi/id1484498200
+
+STEP 2: Install Tampermonkey
+----------------------------
+1. Open Orion Browser
+2. Go to Settings → Extensions
+3. Search for "Tampermonkey" and install it
+
+STEP 3: Install the Script
+--------------------------
+Open this link in Orion Browser and click "Install":
+👉 ${window.location.origin}/userscript/whisk-bulk-prompter.user.js
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔑 ACTIVATE YOUR LICENSE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 1. Go to https://labs.google/fx/tools/whisk
 2. A license prompt will appear
 3. Enter your license key:
 
 🔑 ${licenseKey}
 
-STEP 4: Start Using!
-━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ START USING!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 The Whisk Bulk Prompter panel will appear on the right side of the page.
 You can now bulk generate images with multiple prompts!
 
+💡 TIP: On mobile, enable "Desktop mode" in browser for best experience.
+
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Need help? Reply to this message.
+Need help? Contact: tharu20060116@gmail.com
 Enjoy! ⚡`;
 
             navigator.clipboard.writeText(instructions).then(() => {
