@@ -45,31 +45,28 @@ function getScriptCode(tier) {
     async function waitForProjectPage() {
         console.log('Waiting for Whisk project page...');
         
-        // Check if we're on the project page
+        // Check if we're on the project page - MUST have /project in URL
         const isProjectPage = () => window.location.href.includes('/project');
         
-        // Wait for redirect to project page (max 30 seconds)
-        let attempts = 0;
-        while (!isProjectPage() && attempts < 60) {
-            await new Promise(r => setTimeout(r, 500));
-            attempts++;
+        // If not on project page, wait for navigation
+        if (!isProjectPage()) {
+            console.log('Not on /project page yet. Current URL:', window.location.href);
+            console.log('Please navigate to a project to use Bulk Prompter.');
+            
+            // Set up a listener to initialize when URL changes to /project
+            return new Promise((resolve) => {
+                const urlChecker = setInterval(() => {
+                    if (isProjectPage()) {
+                        console.log('Now on project page:', window.location.href);
+                        clearInterval(urlChecker);
+                        // Wait for page to fully load
+                        setTimeout(() => resolve(true), 2000);
+                    }
+                }, 500);
+            });
         }
         
-        if (!isProjectPage()) {
-            console.log('Not on project page, waiting for user to navigate...');
-            // Set up a listener to initialize when URL changes
-            let lastUrl = window.location.href;
-            const urlChecker = setInterval(() => {
-                if (window.location.href !== lastUrl) {
-                    lastUrl = window.location.href;
-                    if (isProjectPage()) {
-                        clearInterval(urlChecker);
-                        setTimeout(initializeUI, 2000);
-                    }
-                }
-            }, 500);
-            return false;
-        }
+        console.log('On project page:', window.location.href);
         
         // Wait for the prompt textarea to appear
         const promptSelectors = [
@@ -362,16 +359,39 @@ function getScriptCode(tier) {
     const CONFIG = { tier: 'free', maxPrompts: 10, autoDownload: false, delayBetweenPrompts: 3000 };
     let prompts = [], currentIndex = 0, isRunning = false;
 
-    // Wait for /project page or input to be ready
+    // Wait for /project page to be ready
     async function waitForProjectPage() {
         console.log('Waiting for Whisk project page...');
+        
+        // Check if we're on the project page - MUST have /project in URL
+        const isProjectPage = () => window.location.href.includes('/project');
+        
+        // If not on project page, wait for navigation
+        if (!isProjectPage()) {
+            console.log('Not on /project page yet. Current URL:', window.location.href);
+            console.log('Please navigate to a project to use Bulk Prompter.');
+            
+            // Set up a listener to initialize when URL changes to /project
+            return new Promise((resolve) => {
+                const urlChecker = setInterval(() => {
+                    if (isProjectPage()) {
+                        console.log('Now on project page:', window.location.href);
+                        clearInterval(urlChecker);
+                        setTimeout(() => resolve(true), 2000);
+                    }
+                }, 500);
+            });
+        }
+        
+        console.log('On project page:', window.location.href);
+        
+        // Wait for the prompt textarea to appear
         const promptSelectors = [
             'textarea[placeholder*="prompt"]',
             'textarea[placeholder*="Prompt"]',
             'textarea[placeholder*="Describe"]',
             'input[placeholder*="prompt"]',
             '[role="textbox"]',
-            '[contenteditable="true"]',
             'textarea'
         ];
         
