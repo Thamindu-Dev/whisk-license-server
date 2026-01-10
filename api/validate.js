@@ -47,8 +47,11 @@ function getScriptCode(tier) {
         panel.innerHTML = \`
             <div style="position:fixed;top:10px;right:10px;width:400px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
-                    <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter Pro</h3>
-                    <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">PRO</span>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter Pro</h3>
+                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">PRO</span>
+                    </div>
+                    <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;padding:0;margin:0;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">✕</button>
                 </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:150px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
                 <div style="margin:15px 0;">
@@ -77,6 +80,10 @@ function getScriptCode(tier) {
         document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
         document.getElementById('whisk-export').addEventListener('click', exportResults);
         document.getElementById('whisk-csv').addEventListener('change', handleCSVImport);
+        document.getElementById('whisk-close').addEventListener('click', function() {
+            panel.remove();
+            console.log('Whisk Bulk Prompter closed');
+        });
     }
 
     function handleCSVImport(e) {
@@ -282,8 +289,11 @@ function getScriptCode(tier) {
         panel.innerHTML = \`
             <div style="position:fixed;top:10px;right:10px;width:350px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
-                    <h3 style="margin:0;color:#888;">⚡ Whisk Bulk Prompter</h3>
-                    <span style="background:#444;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">FREE</span>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <h3 style="margin:0;color:#888;">⚡ Whisk Bulk Prompter</h3>
+                        <span style="background:#444;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">FREE</span>
+                    </div>
+                    <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;padding:0;margin:0;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">✕</button>
                 </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts (max 10)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
                 <p style="color:#666;font-size:11px;margin:10px 0;">Free: Max 10 prompts. <a href="#" style="color:#00d9ff;">Upgrade to PRO</a></p>
@@ -300,6 +310,10 @@ function getScriptCode(tier) {
         document.body.appendChild(panel);
         document.getElementById('whisk-start').addEventListener('click', startBulkProcess);
         document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
+        document.getElementById('whisk-close').addEventListener('click', function() {
+            panel.remove();
+            console.log('Whisk Bulk Prompter closed');
+        });
     }
 
     async function startBulkProcess() {
