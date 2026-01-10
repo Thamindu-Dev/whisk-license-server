@@ -783,8 +783,9 @@
         let adminToken = '';
         let licensesData = [];
 
-        // Initialize
-        document.getElementById('apiBaseUrl').value = API_BASE;
+        // Initialize - safely set apiBaseUrl if element exists
+        const apiBaseUrlEl = document.getElementById('apiBaseUrl');
+        if (apiBaseUrlEl) apiBaseUrlEl.value = API_BASE;
 
         // Login
         async function login() {
@@ -1267,19 +1268,35 @@ Enjoy! ⚡`;
         let currentActionLicense = null;
 
         function openActionsModal(licenseKey) {
+            console.log('openActionsModal called with:', licenseKey);
             // Ensure edit modal is closed when opening actions
             try { closeModal(); } catch (e) {}
             currentActionLicenseKey = licenseKey;
             currentActionLicense = licensesData.find(l => l.licenseKey === licenseKey);
-            document.getElementById('actionsLicenseKey').textContent = licenseKey;
+            
+            const actionsKeyEl = document.getElementById('actionsLicenseKey');
+            const actionsSubEl = document.getElementById('actionsSubscriptionType');
+            const actionsModalEl = document.getElementById('actionsModal');
+            
+            console.log('Modal elements:', { actionsKeyEl, actionsSubEl, actionsModalEl });
+            
+            if (actionsKeyEl) actionsKeyEl.textContent = licenseKey;
             
             // Show subscription type
             const subType = currentActionLicense?.subscriptionType || 'yearly';
             const subLabel = subType === 'lifetime' ? '♾️ Lifetime' : subType === 'monthly' ? '📅 Monthly' : '📆 Yearly';
-            document.getElementById('actionsSubscriptionType').textContent = `Subscription: ${subLabel}`;
+            if (actionsSubEl) actionsSubEl.textContent = `Subscription: ${subLabel}`;
             
-            document.getElementById('actionsModal').style.display = 'flex';
+            if (actionsModalEl) {
+                actionsModalEl.style.display = 'flex';
+                console.log('Modal display set to flex');
+            } else {
+                console.error('actionsModal element not found!');
+            }
         }
+
+        // Make function globally accessible
+        window.openActionsModal = openActionsModal;
 
         function closeActionsModal() {
             document.getElementById('actionsModal').style.display = 'none';
