@@ -142,7 +142,8 @@ function getScriptCode(tier) {
                 <div style="display:flex;gap:10px;">
                     <button id="whisk-start" style="flex:1;padding:12px;background:linear-gradient(135deg,#00d9ff,#00ff88);border:none;border-radius:8px;color:#000;font-weight:bold;cursor:pointer;">▶ Start</button>
                     <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
-                    <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;">📥</button>
+                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Clear prompts">🗑</button>
+                    <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Export results">📥</button>
                 </div>
                 <div id="whisk-log" style="margin-top:15px;max-height:100px;overflow-y:auto;font-size:11px;color:#666;"></div>
             </div>
@@ -151,6 +152,12 @@ function getScriptCode(tier) {
         document.getElementById('whisk-start').addEventListener('click', startBulkProcess);
         document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
         document.getElementById('whisk-export').addEventListener('click', exportResults);
+        document.getElementById('whisk-clear').addEventListener('click', function() {
+            document.getElementById('whisk-prompts').value = '';
+            document.getElementById('whisk-log').innerHTML = '';
+            results = [];
+            log('Prompts cleared');
+        });
         document.getElementById('whisk-csv').addEventListener('change', handleCSVImport);
         document.getElementById('whisk-close').addEventListener('click', function() {
             panel.remove();
@@ -419,12 +426,17 @@ function getScriptCode(tier) {
                 <div style="display:flex;gap:10px;">
                     <button id="whisk-start" style="flex:1;padding:12px;background:#444;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">▶ Start</button>
                     <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
+                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Clear prompts">🗑</button>
                 </div>
             </div>
         \`;
         document.body.appendChild(panel);
         document.getElementById('whisk-start').addEventListener('click', startBulkProcess);
         document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
+        document.getElementById('whisk-clear').addEventListener('click', function() {
+            document.getElementById('whisk-prompts').value = '';
+            console.log('Prompts cleared');
+        });
         document.getElementById('whisk-close').addEventListener('click', function() {
             panel.remove();
             console.log('Whisk Bulk Prompter closed');
