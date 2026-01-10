@@ -1,56 +1,19 @@
 // api/admin/licenses.js
-// Full Admin API for license management with all controls
-
 import crypto from 'crypto';
+import { createClient } from '@supabase/supabase-js';
 
-// ===========================================
-// IN-MEMORY DATABASE (Use MongoDB/PostgreSQL in production)
-// ===========================================
-let LICENSE_DATABASE = {
-    'WHISK-PRO-2024-ABCD1234': {
-        email: 'user@example.com',
-        tier: 'pro',
-        expiresAt: '2027-12-31',
-        maxActivations: 3,
-        activations: [],
-        createdAt: '2024-01-01',
-        status: 'active',
-        paymentStatus: 'paid',
-        paymentId: 'pay_123456',
-        notes: ''
-    },
-    'WHISK-FREE-2024-WXYZ5678': {
-        email: 'free@example.com',
-        tier: 'free',
-        expiresAt: '2026-12-31',
-        maxActivations: 1,
-        activations: [],
-        createdAt: '2024-01-01',
-        status: 'active',
-        paymentStatus: 'free',
-        paymentId: null,
-        notes: ''
-    }
-};
+const supabaseUrl = process.env.SUPABASE_URL || 'https://xynqpjlwrzwijmesywjp.supabase.co';
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
 
-// Service status (global toggle)
-let SERVICE_STATUS = {
-    enabled: true,
-    maintenanceMode: false,
-    maintenanceMessage: 'Service is under maintenance. Please try again later.',
-    allowedTiers: ['pro', 'free']
-};
+const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+});
 
-// Export for other API files
-export { LICENSE_DATABASE, SERVICE_STATUS };
-
-// Simple admin authentication
 function verifyAdminToken(token) {
     const adminSecret = process.env.ADMIN_SECRET || 'admin-secret-change-me';
     return token === adminSecret;
 }
 
-// Generate license key
 function generateLicenseKey(tier = 'pro') {
     const prefix = tier.toUpperCase();
     const year = new Date().getFullYear();
@@ -59,16 +22,12 @@ function generateLicenseKey(tier = 'pro') {
 }
 
 export default async function handler(req, res) {
-    // CORS
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (req.method === 'OPTIONS') return res.status(200).end();
 
-    // Verify admin token
     const authHeader = req.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');
 
@@ -79,48 +38,59 @@ export default async function handler(req, res) {
     try {
         const { action } = req.query;
 
-        // ===========================================
-        // GET - List all licenses or service status
-        // ===========================================
+        // GET - List licenses or service status
         if (req.method === 'GET') {
             if (action === 'service-status') {
-                return res.status(200).json({ serviceStatus: SERVICE_STATUS });
+                const { data } = await supabase.from('service_settings').select('*').single();
+                return res.status(200).json({ serviceStatus: data });
             }
 
-            const licenses = Object.entries(LICENSE_DATABASE).map(([key, data]) => ({
-                licenseKey: key,
-                ...data,
-                activationCount: data.activations?.length || 0
+            const { data: licenses, error } = await supabase
+                .from('licenses')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) throw error;
+
+            // Get activation counts
+            const licensesWithCounts = await Promise.all(licenses.map(async (license) => {
+                const { count } = await supabase
+                    .from('activations')
+                    .select('*', { count: 'exact', head: true })
+                    .eq('license_id', license.id)
+                    .eq('is_active', true);
+
+                return {
+                    licenseKey: license.license_key,
+                    email: license.email,
+                    tier: license.tier,
+                    status: license.status,
+                    expiresAt: license.expires_at,
+                    maxActivations: license.max_activations,
+                    activationCount: count || 0,
+                    paymentStatus: license.payment_status,
+                    paymentId: license.payment_id,
+                    notes: license.notes,
+                    createdAt: license.created_at
+                };
             }));
 
+            const now = new Date();
             const stats = {
                 total: licenses.length,
                 pro: licenses.filter(l => l.tier === 'pro').length,
                 free: licenses.filter(l => l.tier === 'free').length,
-                expired: licenses.filter(l => new Date(l.expiresAt) < new Date()).length,
-                active: licenses.filter(l => l.status === 'active').length,
-                suspended: licenses.filter(l => l.status === 'suspended').length,
-                revoked: licenses.filter(l => l.status === 'revoked').length,
-                paidCount: licenses.filter(l => l.paymentStatus === 'paid').length,
-                pendingPayment: licenses.filter(l => l.paymentStatus === 'pending').length
+                active: licenses.filter(l => l.status === 'active' && new Date(l.expires_at) > now).length,
+                expired: licenses.filter(l => new Date(l.expires_at) < now).length,
+                suspended: licenses.filter(l => l.status === 'suspended').length
             };
 
-            return res.status(200).json({ licenses, stats, serviceStatus: SERVICE_STATUS });
+            return res.status(200).json({ licenses: licensesWithCounts, stats });
         }
 
-        // ===========================================
         // POST - Create new license
-        // ===========================================
         if (req.method === 'POST') {
-            const { 
-                email, 
-                tier = 'pro', 
-                daysValid = 365, 
-                maxActivations = 3,
-                paymentStatus = 'pending',
-                paymentId = null,
-                notes = ''
-            } = req.body;
+            const { email, tier = 'pro', maxActivations = 3, daysValid = 365, paymentStatus = 'pending', paymentId, notes } = req.body;
 
             if (!email) {
                 return res.status(400).json({ error: 'Email is required' });
@@ -130,150 +100,157 @@ export default async function handler(req, res) {
             const expiresAt = new Date();
             expiresAt.setDate(expiresAt.getDate() + parseInt(daysValid));
 
-            LICENSE_DATABASE[licenseKey] = {
+            const { data, error } = await supabase.from('licenses').insert({
+                license_key: licenseKey,
                 email,
                 tier,
-                expiresAt: expiresAt.toISOString().split('T')[0],
-                maxActivations: parseInt(maxActivations),
-                activations: [],
-                createdAt: new Date().toISOString(),
-                status: 'active',
-                paymentStatus: tier === 'free' ? 'free' : paymentStatus,
-                paymentId,
+                max_activations: parseInt(maxActivations),
+                expires_at: expiresAt.toISOString().split('T')[0],
+                payment_status: paymentStatus,
+                payment_id: paymentId,
                 notes
-            };
+            }).select().single();
+
+            if (error) throw error;
 
             return res.status(201).json({
                 success: true,
+                message: 'License created successfully',
                 license: {
-                    licenseKey,
-                    ...LICENSE_DATABASE[licenseKey]
+                    licenseKey: data.license_key,
+                    email: data.email,
+                    tier: data.tier,
+                    expiresAt: data.expires_at,
+                    maxActivations: data.max_activations
                 }
             });
         }
 
-        // ===========================================
         // PUT - Update license
-        // ===========================================
         if (req.method === 'PUT') {
-            const { licenseKey, email, tier, expiresAt, maxActivations, status, paymentStatus, paymentId, notes } = req.body;
+            const { licenseKey, email, tier, maxActivations, status, paymentStatus, notes } = req.body;
 
-            if (!licenseKey || !LICENSE_DATABASE[licenseKey]) {
-                return res.status(404).json({ error: 'License not found' });
+            if (!licenseKey) {
+                return res.status(400).json({ error: 'License key is required' });
             }
 
-            const license = LICENSE_DATABASE[licenseKey];
-            if (email !== undefined) license.email = email;
-            if (tier !== undefined) license.tier = tier;
-            if (expiresAt !== undefined) license.expiresAt = expiresAt;
-            if (maxActivations !== undefined) license.maxActivations = parseInt(maxActivations);
-            if (status !== undefined) license.status = status;
-            if (paymentStatus !== undefined) license.paymentStatus = paymentStatus;
-            if (paymentId !== undefined) license.paymentId = paymentId;
-            if (notes !== undefined) license.notes = notes;
+            const updates = {};
+            if (email) updates.email = email;
+            if (tier) updates.tier = tier;
+            if (maxActivations) updates.max_activations = parseInt(maxActivations);
+            if (status) updates.status = status;
+            if (paymentStatus) updates.payment_status = paymentStatus;
+            if (notes !== undefined) updates.notes = notes;
+            updates.updated_at = new Date().toISOString();
 
-            return res.status(200).json({
-                success: true,
-                license: { licenseKey, ...license }
-            });
+            const { error } = await supabase
+                .from('licenses')
+                .update(updates)
+                .eq('license_key', licenseKey);
+
+            if (error) throw error;
+
+            return res.status(200).json({ success: true, message: 'License updated successfully' });
         }
 
-        // ===========================================
-        // PATCH - Special actions (suspend, reactivate, etc)
-        // ===========================================
+        // PATCH - License actions
         if (req.method === 'PATCH') {
-            const { action: patchAction, licenseKey } = req.body;
+            const { action, licenseKey, days, paymentStatus, enabled, message } = req.body;
 
             // Service controls
-            if (patchAction === 'toggle-service') {
-                SERVICE_STATUS.enabled = !SERVICE_STATUS.enabled;
-                return res.status(200).json({ 
-                    success: true, 
-                    serviceEnabled: SERVICE_STATUS.enabled,
-                    message: SERVICE_STATUS.enabled ? 'Service ENABLED' : 'Service DISABLED'
-                });
+            if (action === 'toggle-service') {
+                const { data: current } = await supabase.from('service_settings').select('enabled').single();
+                const { error } = await supabase
+                    .from('service_settings')
+                    .update({ enabled: !current.enabled, updated_at: new Date().toISOString() })
+                    .eq('id', 1);
+
+                if (error) throw error;
+                return res.status(200).json({ success: true, serviceEnabled: !current.enabled, message: `Service ${!current.enabled ? 'enabled' : 'disabled'}` });
             }
 
-            if (patchAction === 'maintenance-mode') {
-                const { enabled, message } = req.body;
-                SERVICE_STATUS.maintenanceMode = enabled;
-                if (message) SERVICE_STATUS.maintenanceMessage = message;
-                return res.status(200).json({ success: true, maintenanceMode: SERVICE_STATUS.maintenanceMode });
+            if (action === 'maintenance-mode') {
+                const { error } = await supabase
+                    .from('service_settings')
+                    .update({ 
+                        maintenance_mode: enabled, 
+                        maintenance_message: message,
+                        updated_at: new Date().toISOString() 
+                    })
+                    .eq('id', 1);
+
+                if (error) throw error;
+                return res.status(200).json({ success: true, maintenanceMode: enabled });
             }
 
-            // License actions
-            if (!licenseKey || !LICENSE_DATABASE[licenseKey]) {
+            // License-specific actions
+            if (!licenseKey) {
+                return res.status(400).json({ error: 'License key is required' });
+            }
+
+            const { data: license } = await supabase
+                .from('licenses')
+                .select('*')
+                .eq('license_key', licenseKey)
+                .single();
+
+            if (!license) {
                 return res.status(404).json({ error: 'License not found' });
             }
 
-            const license = LICENSE_DATABASE[licenseKey];
+            switch (action) {
+                case 'suspend':
+                    await supabase.from('licenses').update({ status: 'suspended', updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License suspended' });
 
-            if (patchAction === 'suspend') {
-                license.status = 'suspended';
-                return res.status(200).json({ success: true, message: 'License suspended', license: { licenseKey, ...license } });
+                case 'reactivate':
+                    await supabase.from('licenses').update({ status: 'active', updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License reactivated' });
+
+                case 'revoke':
+                    await supabase.from('licenses').update({ status: 'revoked', updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License revoked' });
+
+                case 'upgrade':
+                    await supabase.from('licenses').update({ tier: 'pro', max_activations: 3, updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License upgraded to PRO' });
+
+                case 'downgrade':
+                    await supabase.from('licenses').update({ tier: 'free', max_activations: 1, updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: 'License downgraded to FREE' });
+
+                case 'extend':
+                    const newExpiry = new Date(license.expires_at);
+                    newExpiry.setDate(newExpiry.getDate() + (parseInt(days) || 30));
+                    await supabase.from('licenses').update({ expires_at: newExpiry.toISOString().split('T')[0], updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: `License extended by ${days || 30} days`, newExpiresAt: newExpiry.toISOString().split('T')[0] });
+
+                case 'clear-activations':
+                    await supabase.from('activations').update({ is_active: false }).eq('license_id', license.id);
+                    return res.status(200).json({ success: true, message: 'All activations cleared' });
+
+                case 'update-payment':
+                    await supabase.from('licenses').update({ payment_status: paymentStatus, updated_at: new Date().toISOString() }).eq('license_key', licenseKey);
+                    return res.status(200).json({ success: true, message: `Payment status updated to ${paymentStatus}` });
+
+                default:
+                    return res.status(400).json({ error: 'Invalid action' });
             }
-
-            if (patchAction === 'reactivate') {
-                license.status = 'active';
-                return res.status(200).json({ success: true, message: 'License reactivated', license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'revoke') {
-                license.status = 'revoked';
-                return res.status(200).json({ success: true, message: 'License revoked', license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'clear-activations') {
-                license.activations = [];
-                return res.status(200).json({ success: true, message: 'All activations cleared', license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'extend') {
-                const { days = 30 } = req.body;
-                const currentExpiry = new Date(license.expiresAt);
-                currentExpiry.setDate(currentExpiry.getDate() + parseInt(days));
-                license.expiresAt = currentExpiry.toISOString().split('T')[0];
-                return res.status(200).json({ success: true, message: `Extended by ${days} days`, license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'update-payment') {
-                const { paymentStatus: newPaymentStatus, paymentId: newPaymentId } = req.body;
-                if (newPaymentStatus) license.paymentStatus = newPaymentStatus;
-                if (newPaymentId) license.paymentId = newPaymentId;
-                return res.status(200).json({ success: true, message: 'Payment updated', license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'upgrade') {
-                license.tier = 'pro';
-                license.maxActivations = Math.max(license.maxActivations, 3);
-                return res.status(200).json({ success: true, message: 'Upgraded to PRO', license: { licenseKey, ...license } });
-            }
-
-            if (patchAction === 'downgrade') {
-                license.tier = 'free';
-                license.maxActivations = 1;
-                if (license.activations.length > 1) license.activations = [license.activations[0]];
-                return res.status(200).json({ success: true, message: 'Downgraded to FREE', license: { licenseKey, ...license } });
-            }
-
-            return res.status(400).json({ error: 'Unknown action' });
         }
 
-        // ===========================================
         // DELETE - Delete license
-        // ===========================================
         if (req.method === 'DELETE') {
-            const { licenseKey, permanent = false } = req.body;
+            const { licenseKey, permanent } = req.body;
 
-            if (!licenseKey || !LICENSE_DATABASE[licenseKey]) {
-                return res.status(404).json({ error: 'License not found' });
+            if (!licenseKey) {
+                return res.status(400).json({ error: 'License key is required' });
             }
 
             if (permanent) {
-                delete LICENSE_DATABASE[licenseKey];
+                await supabase.from('licenses').delete().eq('license_key', licenseKey);
                 return res.status(200).json({ success: true, message: 'License permanently deleted' });
             } else {
-                LICENSE_DATABASE[licenseKey].status = 'revoked';
+                await supabase.from('licenses').update({ status: 'revoked' }).eq('license_key', licenseKey);
                 return res.status(200).json({ success: true, message: 'License revoked' });
             }
         }
@@ -282,6 +259,6 @@ export default async function handler(req, res) {
 
     } catch (error) {
         console.error('Admin API error:', error);
-        return res.status(500).json({ error: 'Server error' });
+        return res.status(500).json({ error: 'Server error', details: error.message });
     }
 }

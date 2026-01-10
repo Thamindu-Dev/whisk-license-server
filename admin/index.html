@@ -744,7 +744,11 @@
 
     <script>
         // Configuration
-        let API_BASE = localStorage.getItem('apiBaseUrl') || 'https://your-project.vercel.app';
+        // Auto-detect local development vs production
+        const defaultApiBase = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
+            ? window.location.origin 
+            : 'https://your-project.vercel.app';
+        let API_BASE = localStorage.getItem('apiBaseUrl') || defaultApiBase;
         let adminToken = '';
         let licensesData = [];
 

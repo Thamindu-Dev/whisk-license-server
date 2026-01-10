@@ -1,6 +1,8 @@
 {
   "version": 2,
   "env": {
+    "SUPABASE_URL": "@supabase-url",
+    "SUPABASE_SERVICE_KEY": "@supabase-service-key",
     "ENCRYPTION_SECRET": "@encryption-secret",
     "ADMIN_SECRET": "@admin-secret"
   },

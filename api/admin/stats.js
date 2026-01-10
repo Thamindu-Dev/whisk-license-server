@@ -1,15 +1,13 @@
 // api/admin/stats.js
-// Admin API for dashboard statistics
+import { createClient } from '@supabase/supabase-js';
 
-// Simulated analytics data (in production, track real usage)
-let USAGE_STATS = {
-    totalValidations: 0,
-    totalActivations: 0,
-    dailyStats: {},
-    recentActivity: []
-};
+const supabaseUrl = process.env.SUPABASE_URL || 'https://xynqpjlwrzwijmesywjp.supabase.co';
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
 
-// Simple admin authentication
+const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+});
+
 function verifyAdminToken(token) {
     const adminSecret = process.env.ADMIN_SECRET || 'admin-secret-change-me';
     return token === adminSecret;
@@ -20,11 +18,8 @@ export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (req.method === 'OPTIONS') return res.status(200).end();
 
-    // Verify admin token
     const authHeader = req.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');
 
@@ -37,64 +32,126 @@ export default async function handler(req, res) {
     }
 
     try {
-        // Generate sample stats for demo
-        const today = new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const today = now.toISOString().split('T')[0];
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+        // Get licenses stats
+        const { data: licenses } = await supabase.from('licenses').select('*');
         
-        // Simulated data - in production, pull from database
-        const stats = {
+        const proLicenses = licenses?.filter(l => l.tier === 'pro') || [];
+        const freeLicenses = licenses?.filter(l => l.tier === 'free') || [];
+        const activeLicenses = licenses?.filter(l => l.status === 'active' && new Date(l.expires_at) > now) || [];
+        const expiredLicenses = licenses?.filter(l => new Date(l.expires_at) < now) || [];
+
+        // Calculate revenue (Pro licenses at $49 each)
+        const paidProLicenses = proLicenses.filter(l => l.payment_status === 'paid');
+        const totalRevenue = paidProLicenses.length * 49;
+
+        // Get validation logs stats
+        const { count: todayValidations } = await supabase
+            .from('validation_logs')
+            .select('*', { count: 'exact', head: true })
+            .gte('created_at', today);
+
+        const { count: weekValidations } = await supabase
+            .from('validation_logs')
+            .select('*', { count: 'exact', head: true })
+            .gte('created_at', weekAgo);
+
+        const { count: monthValidations } = await supabase
+            .from('validation_logs')
+            .select('*', { count: 'exact', head: true })
+            .gte('created_at', monthAgo);
+
+        // Get activation stats
+        const { count: todayActivations } = await supabase
+            .from('activations')
+            .select('*', { count: 'exact', head: true })
+            .gte('activated_at', today);
+
+        const { count: weekActivations } = await supabase
+            .from('activations')
+            .select('*', { count: 'exact', head: true })
+            .gte('activated_at', weekAgo);
+
+        const { count: monthActivations } = await supabase
+            .from('activations')
+            .select('*', { count: 'exact', head: true })
+            .gte('activated_at', monthAgo);
+
+        // Get chart data (last 7 days)
+        const chartLabels = [];
+        const chartValidations = [];
+        const chartActivations = [];
+
+        for (let i = 6; i >= 0; i--) {
+            const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+            const dateStr = date.toISOString().split('T')[0];
+            const nextDateStr = new Date(date.getTime() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            
+            chartLabels.push(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()]);
+
+            const { count: dayValidations } = await supabase
+                .from('validation_logs')
+                .select('*', { count: 'exact', head: true })
+                .gte('created_at', dateStr)
+                .lt('created_at', nextDateStr);
+
+            const { count: dayActivations } = await supabase
+                .from('activations')
+                .select('*', { count: 'exact', head: true })
+                .gte('activated_at', dateStr)
+                .lt('activated_at', nextDateStr);
+
+            chartValidations.push(dayValidations || 0);
+            chartActivations.push(dayActivations || 0);
+        }
+
+        // Get recent activity
+        const { data: recentLogs } = await supabase
+            .from('validation_logs')
+            .select('*, licenses(license_key, email)')
+            .order('created_at', { ascending: false })
+            .limit(10);
+
+        const recentActivity = (recentLogs || []).map(log => ({
+            type: log.status === 'success' ? 'validation' : 'failed_validation',
+            license: log.license_key,
+            status: log.status,
+            time: new Date(log.created_at).toLocaleString()
+        }));
+
+        return res.status(200).json({
             overview: {
-                totalLicenses: 127,
-                activeLicenses: 89,
-                proLicenses: 45,
-                freeLicenses: 82,
-                expiredLicenses: 12,
-                totalRevenue: 4455.00
+                totalLicenses: licenses?.length || 0,
+                activeLicenses: activeLicenses.length,
+                proLicenses: proLicenses.length,
+                freeLicenses: freeLicenses.length,
+                expiredLicenses: expiredLicenses.length,
+                totalRevenue: totalRevenue
             },
             validations: {
-                today: Math.floor(Math.random() * 50) + 20,
-                thisWeek: Math.floor(Math.random() * 300) + 100,
-                thisMonth: Math.floor(Math.random() * 1000) + 500
+                today: todayValidations || 0,
+                thisWeek: weekValidations || 0,
+                thisMonth: monthValidations || 0
             },
             activations: {
-                today: Math.floor(Math.random() * 10) + 2,
-                thisWeek: Math.floor(Math.random() * 50) + 10,
-                thisMonth: Math.floor(Math.random() * 150) + 50
+                today: todayActivations || 0,
+                thisWeek: weekActivations || 0,
+                thisMonth: monthActivations || 0
             },
             chartData: {
-                labels: getLast7Days(),
-                validations: Array.from({ length: 7 }, () => Math.floor(Math.random() * 100) + 20),
-                activations: Array.from({ length: 7 }, () => Math.floor(Math.random() * 20) + 5)
+                labels: chartLabels,
+                validations: chartValidations,
+                activations: chartActivations
             },
-            recentActivity: [
-                { type: 'validation', license: 'WHISK-PRO-2024-****1234', time: '2 minutes ago', status: 'success' },
-                { type: 'activation', license: 'WHISK-PRO-2024-****5678', time: '15 minutes ago', status: 'success' },
-                { type: 'validation', license: 'WHISK-FREE-2024-****9012', time: '1 hour ago', status: 'expired' },
-                { type: 'new_license', license: 'WHISK-PRO-2024-****3456', time: '3 hours ago', status: 'created' },
-                { type: 'validation', license: 'WHISK-PRO-2024-****7890', time: '5 hours ago', status: 'success' }
-            ],
-            topUsers: [
-                { email: 'power@user.com', validations: 234, tier: 'pro' },
-                { email: 'designer@studio.com', validations: 189, tier: 'pro' },
-                { email: 'creative@agency.com', validations: 156, tier: 'pro' },
-                { email: 'artist@freelance.com', validations: 98, tier: 'pro' },
-                { email: 'hobbyist@email.com', validations: 45, tier: 'free' }
-            ]
-        };
-
-        return res.status(200).json(stats);
+            recentActivity: recentActivity
+        });
 
     } catch (error) {
         console.error('Stats API error:', error);
-        return res.status(500).json({ error: 'Server error' });
+        return res.status(500).json({ error: 'Server error', details: error.message });
     }
-}
-
-function getLast7Days() {
-    const days = [];
-    for (let i = 6; i >= 0; i--) {
-        const date = new Date();
-        date.setDate(date.getDate() - i);
-        days.push(date.toLocaleDateString('en-US', { weekday: 'short' }));
-    }
-    return days;
 }

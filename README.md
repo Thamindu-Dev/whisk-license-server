@@ -7,11 +7,14 @@ License validation server for Whisk Bulk Prompter userscript.
 ```
 whisk-license-server/
 ├── api/
-│   ├── validate.js      # License validation endpoint
-│   ├── decrypt.js       # Code decryption endpoint
-│   └── activate.js      # Device activation endpoint
-├── scripts/
-│   └── generate-license.js   # License key generator
+│   ├── validate.js        # License validation endpoint
+│   ├── decrypt.js         # Code decryption endpoint
+│   ├── activate.js        # Device activation endpoint
+│   └── admin/
+│       ├── licenses.js    # Admin license management
+│       └── stats.js       # Dashboard statistics
+├── admin/
+│   └── index.html         # Admin dashboard UI
 ├── userscript/
 │   └── whisk-bulk-prompter.user.js   # Tampermonkey script
 ├── package.json
@@ -19,49 +22,75 @@ whisk-license-server/
 └── README.md
 ```
 
+## 🗄️ Database (Supabase)
+
+This project uses Supabase PostgreSQL database with the following tables:
+
+- `licenses` - License keys and their details
+- `activations` - Device activations for each license
+- `validation_logs` - API request logs
+- `service_settings` - Global settings (service toggle, maintenance mode)
+
 ## 🚀 Deployment Steps
 
-### 1. Install Vercel CLI
+### 1. Set up Supabase
+
+1. Create a project at [supabase.com](https://supabase.com)
+2. Note down your Project URL and Service Role Key
+3. Run the database migrations (tables should already be created)
+
+### 2. Install Vercel CLI
 
 ```bash
 npm install -g vercel
 ```
 
-### 2. Login to Vercel
+### 3. Login to Vercel
 
 ```bash
 vercel login
 ```
 
-### 3. Deploy
+### 4. Set Environment Variables in Vercel
+
+First, add secrets using Vercel CLI:
+
+```bash
+# Add Supabase URL
+vercel secrets add supabase-url "https://your-project.supabase.co"
+
+# Add Supabase Service Role Key
+vercel secrets add supabase-service-key "your-service-role-key"
+
+# Add Encryption Secret (generate a random string)
+vercel secrets add encryption-secret "your-random-32-char-secret-key"
+
+# Add Admin Secret (for admin dashboard)
+vercel secrets add admin-secret "your-admin-password"
+```
+
+### 5. Deploy
 
 ```bash
 cd whisk-license-server
 vercel --prod
 ```
 
-### 4. Set Environment Variables
+### 6. Verify Deployment
 
-In Vercel Dashboard → Settings → Environment Variables:
+After deployment, your endpoints will be available at:
+- `https://whisk-license-server.vercel.app/api/validate`
+- `https://whisk-license-server.vercel.app/api/activate`
+- `https://whisk-license-server.vercel.app/admin`
 
-```
-ENCRYPTION_SECRET=your-super-secret-key-change-this-to-something-random
-```
+## 🔧 Environment Variables
 
-### 5. Update Userscript URLs
-
-After deployment, update these URLs in `userscript/whisk-bulk-prompter.user.js`:
-
-```javascript
-const LICENSE_API = 'https://your-project-name.vercel.app/api/validate';
-const DECRYPT_API = 'https://your-project-name.vercel.app/api/decrypt';
-```
-
-## 🔑 Generate License Keys
-
-```bash
-node scripts/generate-license.js
-```
+| Variable | Description |
+|----------|-------------|
+| `SUPABASE_URL` | Your Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | Supabase service role key (secret) |
+| `ENCRYPTION_SECRET` | Secret key for AES encryption |
+| `ADMIN_SECRET` | Password for admin dashboard |
 
 ## 📦 Install Userscript
 
@@ -74,21 +103,37 @@ node scripts/generate-license.js
 
 ### Validate License
 ```bash
-curl -X POST https://your-project.vercel.app/api/validate \
+curl -X POST https://whisk-license-server.vercel.app/api/validate \
   -H "Content-Type: application/json" \
-  -d '{"licenseKey": "WHISK-PRO-2024-ABCD1234", "deviceFingerprint": "test-123"}'
+  -d '{"licenseKey": "YOUR-LICENSE-KEY", "deviceFingerprint": "device-123"}'
 ```
 
 ### Activate Device
 ```bash
-curl -X POST https://your-project.vercel.app/api/activate \
+curl -X POST https://whisk-license-server.vercel.app/api/activate \
   -H "Content-Type: application/json" \
-  -d '{"licenseKey": "WHISK-PRO-2024-ABCD1234", "deviceFingerprint": "test-123"}'
+  -d '{"licenseKey": "YOUR-LICENSE-KEY", "deviceFingerprint": "device-123", "deviceName": "My Browser"}'
 ```
 
-## ⚙️ Configuration
+### Admin Stats
+```bash
+curl https://whisk-license-server.vercel.app/api/admin/stats \
+  -H "Authorization: Bearer YOUR-ADMIN-SECRET"
+```
 
-### License Tiers
+## 🛡️ Admin Dashboard
+
+Access the admin dashboard at `/admin`:
+
+Features:
+- View all licenses
+- Create/edit/delete licenses
+- Suspend/revoke licenses
+- View activation statistics
+- Toggle service on/off
+- Enable maintenance mode
+
+## ⚙️ License Tiers
 
 | Feature | Free | Pro |
 |---------|------|-----|
@@ -101,11 +146,10 @@ curl -X POST https://your-project.vercel.app/api/activate \
 
 ## 🔒 Security Notes
 
-- Change `ENCRYPTION_SECRET` in production
-- Use a real database (MongoDB/PostgreSQL) instead of in-memory storage
-- Implement rate limiting
-- Add request validation
-- Consider IP-based restrictions
+- Keep `SUPABASE_SERVICE_KEY` secret - never expose it client-side
+- Use a strong, random `ENCRYPTION_SECRET` (32+ characters)
+- Use a strong `ADMIN_SECRET` for dashboard access
+- Service role key has full database access - protect it!
 
 ## 📄 License
 
