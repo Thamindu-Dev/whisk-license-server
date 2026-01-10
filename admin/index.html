@@ -362,9 +362,13 @@
             width: 100%;
             height: 100%;
             background: rgba(0, 0, 0, 0.8);
-            z-index: 1000;
+            z-index: 9999;
             align-items: center;
             justify-content: center;
+        }
+
+        .modal-overlay[style*="display: flex"] {
+            display: flex !important;
         }
 
         .modal {
@@ -373,6 +377,8 @@
             border-radius: 16px;
             width: 500px;
             max-width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
         }
 
         .modal h2 {
@@ -472,16 +478,148 @@
             }
         }
 
+        @media (max-width: 992px) {
+            .sidebar {
+                width: 200px;
+            }
+            .main-content {
+                margin-left: 200px;
+            }
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
         @media (max-width: 768px) {
             .sidebar {
+                position: fixed;
+                left: -250px;
+                width: 250px;
+                z-index: 1001;
+                transition: left 0.3s ease;
+            }
+            .sidebar.open {
+                left: 0;
+            }
+            .sidebar-overlay {
                 display: none;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0,0,0,0.5);
+                z-index: 1000;
+            }
+            .sidebar-overlay.open {
+                display: block;
             }
             .main-content {
                 margin-left: 0;
+                padding: 15px;
             }
+            .header {
+                flex-direction: column;
+                gap: 15px;
+                align-items: flex-start;
+            }
+            .header h1 {
+                font-size: 22px;
+            }
+            .header-actions {
+                width: 100%;
+                flex-wrap: wrap;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .stat-card {
+                padding: 15px;
+            }
+            .stat-card .value {
+                font-size: 24px;
+            }
+            .mobile-menu-btn {
+                display: flex !important;
+            }
+            table {
+                font-size: 12px;
+            }
+            th, td {
+                padding: 10px 8px;
+            }
+            .actions-cell {
+                flex-wrap: wrap;
+                gap: 5px;
+            }
+            .actions-cell button {
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+            .table-card {
+                overflow-x: auto;
+            }
+            .search-box {
+                width: 100%;
+            }
+            .search-box input {
+                width: 100%;
+            }
+            .modal {
+                width: 95%;
+                max-height: 90vh;
+                overflow-y: auto;
+                padding: 20px;
+            }
+            .modal h2 {
+                font-size: 18px;
+            }
+        }
+
+        @media (max-width: 480px) {
             .stats-grid {
                 grid-template-columns: 1fr;
             }
+            .stat-card .label {
+                font-size: 12px;
+            }
+            .stat-card .value {
+                font-size: 20px;
+            }
+            .btn {
+                padding: 8px 12px;
+                font-size: 13px;
+            }
+            .login-box {
+                width: 95%;
+                padding: 25px;
+            }
+            .login-box h1 {
+                font-size: 24px;
+            }
+            code {
+                font-size: 10px !important;
+                word-break: break-all;
+            }
+        }
+
+        /* Mobile menu button */
+        .mobile-menu-btn {
+            display: none;
+            position: fixed;
+            top: 15px;
+            left: 15px;
+            z-index: 1002;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px 15px;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
         }
 
         /* Page sections */
@@ -507,25 +645,31 @@
 
     <!-- Dashboard -->
     <div class="dashboard" id="dashboard">
+        <!-- Mobile Menu Button -->
+        <button class="mobile-menu-btn" onclick="toggleMobileMenu()">☰</button>
+        
+        <!-- Sidebar Overlay -->
+        <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleMobileMenu()"></div>
+        
         <!-- Sidebar -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="logo">
                 ⚡ Whisk Admin
             </div>
             <nav>
-                <div class="nav-item active" onclick="showPage('overview')">
+                <div class="nav-item active" onclick="showPage('overview'); closeMobileMenu();">
                     📊 Overview
                 </div>
-                <div class="nav-item" onclick="showPage('licenses')">
+                <div class="nav-item" onclick="showPage('licenses'); closeMobileMenu();">
                     🔑 Licenses
                 </div>
-                <div class="nav-item" onclick="showPage('activity')">
+                <div class="nav-item" onclick="showPage('activity'); closeMobileMenu();">
                     📋 Activity
                 </div>
-                <div class="nav-item" onclick="showPage('settings')">
+                <div class="nav-item" onclick="showPage('settings'); closeMobileMenu();">
                     ⚙️ Settings
                 </div>
-                <div class="nav-item" onclick="logout()" style="margin-top: 30px; color: var(--accent-red);">
+                <div class="nav-item" onclick="logout(); closeMobileMenu();" style="margin-top: 30px; color: var(--accent-red);">
                     🚪 Logout
                 </div>
             </nav>
@@ -728,18 +872,18 @@
 
     <!-- License Actions Modal -->
     <div class="modal-overlay" id="actionsModal">
-        <div class="modal" style="width: 600px;">
+        <div class="modal" style="width: 600px; max-width: 95%;">
             <h2>⚡ License Actions</h2>
-            <p id="actionsLicenseKey" style="color: var(--accent); margin-bottom: 10px; font-family: monospace;"></p>
+            <p id="actionsLicenseKey" style="color: var(--accent); margin-bottom: 10px; font-family: monospace; word-break: break-all; font-size: 12px;"></p>
             <p id="actionsSubscriptionType" style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;"></p>
             
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+            <div class="actions-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 20px;">
                 <button class="btn" onclick="licenseAction('suspend')" style="background: var(--accent-yellow); color: #000;">⏸️ Suspend</button>
                 <button class="btn" onclick="licenseAction('reactivate')" style="background: var(--accent-green); color: #000;">▶️ Reactivate</button>
-                <button class="btn" onclick="licenseAction('upgrade')" style="background: var(--accent); color: #000;">⬆️ Upgrade to PRO</button>
-                <button class="btn" onclick="licenseAction('downgrade')" style="background: var(--bg-secondary);">⬇️ Downgrade to FREE</button>
-                <button class="btn" onclick="licenseAction('clear-activations')" style="background: var(--bg-secondary);">🔄 Clear Activations</button>
-                <button class="btn" onclick="extendLicense()" style="background: var(--bg-secondary);">📅 Custom Extend</button>
+                <button class="btn" onclick="licenseAction('upgrade')" style="background: var(--accent); color: #000;">⬆️ Upgrade</button>
+                <button class="btn" onclick="licenseAction('downgrade')" style="background: var(--bg-secondary);">⬇️ Downgrade</button>
+                <button class="btn" onclick="licenseAction('clear-activations')" style="background: var(--bg-secondary);">🔄 Clear</button>
+                <button class="btn" onclick="extendLicense()" style="background: var(--bg-secondary);">📅 Extend</button>
             </div>
 
             <div style="border-top: 1px solid var(--border); padding-top: 15px; margin-top: 15px;">
@@ -1050,6 +1194,21 @@ Enjoy! ⚡`;
             
             document.getElementById(`page-${page}`).classList.add('active');
             event.target.classList.add('active');
+        }
+
+        // Mobile menu functions
+        function toggleMobileMenu() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.toggle('open');
+            overlay.classList.toggle('open');
+        }
+
+        function closeMobileMenu() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.remove('open');
+            overlay.classList.remove('open');
         }
 
         // Modal functions
