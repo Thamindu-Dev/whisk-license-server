@@ -38,317 +38,244 @@ function getScriptCode(tier) {
 // WHISK BULK PROMPTER PRO
 (function() {
     'use strict';
-    const CONFIG = { tier: 'pro', maxPrompts: 1000, autoDownload: true, batchSize: 50, delayBetweenPrompts: 2000 };
+    const CONFIG = {
+        tier: 'pro',
+        maxPrompts: 1000,
+        minDelay: 25000,
+        maxDelay: 35000,
+        retryAttempts: 3,
+        inputSelectors: [
+            "textarea[placeholder*='Describe']",
+            "textarea[placeholder*='describe']",
+            "textarea[aria-label*='prompt']",
+            "textarea[aria-label*='Prompt']",
+            "textarea.prompt-input",
+            "textarea",
+            "input[type='text']"
+        ],
+        buttonSelectors: [
+            "button[aria-label*='Generate']",
+            "button[aria-label*='generate']",
+            "button[type='submit']",
+            "button.generate-button",
+            "button.submit-button"
+        ]
+    };
+    
     let prompts = [], currentIndex = 0, isRunning = false, results = [];
+    let logPanel, progressBar;
 
-    // Wait for project page and prompt input to be ready
-    async function waitForProjectPage() {
-        console.log('Waiting for Whisk project page...');
-        
-        // Check if we're on the project page - MUST have /project in URL
-        const isProjectPage = () => window.location.href.includes('/project');
-        
-        // If not on project page, wait for navigation
-        if (!isProjectPage()) {
-            console.log('Not on /project page yet. Current URL:', window.location.href);
-            console.log('Please navigate to a project to use Bulk Prompter.');
-            
-            // Set up a listener to initialize when URL changes to /project
-            return new Promise((resolve) => {
-                const urlChecker = setInterval(() => {
-                    if (isProjectPage()) {
-                        console.log('Now on project page:', window.location.href);
-                        clearInterval(urlChecker);
-                        // Wait for page to fully load
-                        setTimeout(() => resolve(true), 2000);
-                    }
-                }, 500);
-            });
+    // Utility
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
+
+    function log(msg, type = 'info') {
+        const colors = { info: '#2196F3', success: '#4CAF50', error: '#F44336', warning: '#FF9800' };
+        console.log('[Whisk PRO] ' + msg);
+        if (logPanel) {
+            const entry = document.createElement('div');
+            entry.style.color = colors[type] || '#fff';
+            entry.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+            logPanel.appendChild(entry);
+            logPanel.scrollTop = logPanel.scrollHeight;
         }
-        
-        console.log('On project page:', window.location.href);
-        
-        // Wait for the prompt textarea to appear
-        const promptSelectors = [
-            'textarea[placeholder*="prompt"]',
-            'textarea[placeholder*="Prompt"]',
-            'textarea[placeholder*="Describe"]',
-            'textarea[placeholder*="idea"]',
-            'textarea#nameInput',
-            'textarea'
-        ];
-        
-        attempts = 0;
-        let inputFound = false;
-        while (!inputFound && attempts < 30) {
-            for (const selector of promptSelectors) {
-                const el = document.querySelector(selector);
-                if (el && el.offsetParent !== null) {
-                    inputFound = true;
-                    console.log('Found prompt input:', selector);
-                    break;
-                }
-            }
-            if (!inputFound) {
-                await new Promise(r => setTimeout(r, 500));
-                attempts++;
-            }
-        }
-        
-        return inputFound;
     }
 
-    async function initializeUI() {
-        const ready = await waitForProjectPage();
-        if (ready) {
-            // Remove existing panel if any
-            const existing = document.getElementById('whisk-bulk-panel');
-            if (existing) existing.remove();
-            
-            createUI();
-            console.log('Whisk Bulk Prompter PRO loaded!');
+    function updateProgress() {
+        if (progressBar && prompts.length > 0) {
+            const percent = ((currentIndex / prompts.length) * 100).toFixed(1);
+            progressBar.style.width = percent + '%';
+            document.getElementById('whisk-status').textContent = currentIndex + '/' + prompts.length + ' (' + percent + '%)';
         }
+    }
+
+    // Find element with fallback to text search
+    function findElement(selectors, searchText = null) {
+        for (let selector of selectors) {
+            try {
+                const elem = document.querySelector(selector);
+                if (elem) { log('Found: ' + selector, 'success'); return elem; }
+            } catch (e) { continue; }
+        }
+        if (searchText) {
+            const buttons = document.querySelectorAll('button');
+            for (let btn of buttons) {
+                const text = btn.textContent.toLowerCase().trim();
+                if (text.includes('generate') || text.includes('create') || text.includes('submit')) {
+                    log('Found button by text: ' + btn.textContent, 'success');
+                    return btn;
+                }
+            }
+        }
+        return null;
+    }
+
+    // React-compatible input setter
+    function setReactValue(element, value) {
+        let prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+        const nativeSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+        if (nativeSetter) nativeSetter.call(element, value);
+        else element.value = value;
+        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(evt => {
+            element.dispatchEvent(new Event(evt, { bubbles: true }));
+        });
     }
 
     function createUI() {
+        const existing = document.getElementById('whisk-bulk-panel');
+        if (existing) existing.remove();
+
         const panel = document.createElement('div');
         panel.id = 'whisk-bulk-panel';
         panel.innerHTML = \`
             <div style="position:fixed;top:10px;right:10px;width:400px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
                     <div style="display:flex;align-items:center;gap:10px;">
-                        <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter Pro</h3>
+                        <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter</h3>
                         <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">PRO</span>
                     </div>
-                    <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;padding:0;margin:0;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">✕</button>
+                    <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;">✕</button>
                 </div>
-                <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:150px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
-                <div style="margin:15px 0;">
-                    <label style="display:block;margin-bottom:5px;color:#888;">Or import CSV:</label>
+                <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
+                <div style="margin:10px 0;">
+                    <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Or import CSV:</label>
                     <input type="file" id="whisk-csv" accept=".csv,.txt" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;box-sizing:border-box;">
                 </div>
-                <div style="display:flex;gap:10px;margin-bottom:15px;">
-                    <div style="flex:1;"><label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Delay (ms):</label><input type="number" id="whisk-delay" value="2000" min="1000" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;box-sizing:border-box;"></div>
-                    <div style="flex:1;"><label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Batch Size:</label><input type="number" id="whisk-batch" value="50" min="1" max="100" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;box-sizing:border-box;"></div>
-                </div>
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;"><input type="checkbox" id="whisk-autodownload" checked><label for="whisk-autodownload" style="color:#888;font-size:14px;">Auto-download images</label></div>
-                <div id="whisk-progress" style="display:none;margin-bottom:15px;">
+                <div id="whisk-progress" style="margin:15px 0;">
                     <div style="background:#16213e;border-radius:8px;overflow:hidden;height:20px;"><div id="whisk-progress-bar" style="height:100%;background:linear-gradient(90deg,#00d9ff,#00ff88);width:0%;transition:width 0.3s;"></div></div>
-                    <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:12px;">0 / 0</div>
+                    <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:12px;">0/0 (0%)</div>
                 </div>
                 <div style="display:flex;gap:10px;">
                     <button id="whisk-start" style="flex:1;padding:12px;background:linear-gradient(135deg,#00d9ff,#00ff88);border:none;border-radius:8px;color:#000;font-weight:bold;cursor:pointer;">▶ Start</button>
                     <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
-                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Clear prompts">🗑</button>
-                    <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Export results">📥</button>
+                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
+                    <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;">📥</button>
                 </div>
-                <div id="whisk-log" style="margin-top:15px;max-height:100px;overflow-y:auto;font-size:11px;color:#666;"></div>
+                <div id="whisk-log" style="margin-top:15px;max-height:120px;overflow-y:auto;font-size:11px;background:#000;padding:8px;border-radius:6px;"></div>
             </div>
         \`;
         document.body.appendChild(panel);
-        document.getElementById('whisk-start').addEventListener('click', startBulkProcess);
-        document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
-        document.getElementById('whisk-export').addEventListener('click', exportResults);
-        document.getElementById('whisk-clear').addEventListener('click', function() {
+        
+        logPanel = document.getElementById('whisk-log');
+        progressBar = document.getElementById('whisk-progress-bar');
+        
+        document.getElementById('whisk-start').addEventListener('click', startProcess);
+        document.getElementById('whisk-stop').addEventListener('click', stopProcess);
+        document.getElementById('whisk-clear').addEventListener('click', () => {
             document.getElementById('whisk-prompts').value = '';
-            document.getElementById('whisk-log').innerHTML = '';
-            results = [];
-            log('Prompts cleared');
+            logPanel.innerHTML = '';
+            results = []; currentIndex = 0;
+            updateProgress();
+            log('Cleared', 'info');
         });
-        document.getElementById('whisk-csv').addEventListener('change', handleCSVImport);
-        document.getElementById('whisk-close').addEventListener('click', function() {
-            panel.remove();
-            console.log('Whisk Bulk Prompter closed');
-        });
+        document.getElementById('whisk-export').addEventListener('click', exportResults);
+        document.getElementById('whisk-csv').addEventListener('change', handleCSV);
+        document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
+        
+        log('Whisk PRO Ready - Load CSV or enter prompts', 'success');
     }
 
-    function handleCSVImport(e) {
-        const file = e.target.files[0]; if (!file) return;
+    function handleCSV(e) {
+        const file = e.target.files[0];
+        if (!file) return;
         const reader = new FileReader();
-        reader.onload = function(event) {
-            const lines = event.target.result.split(/\\r?\\n/).filter(line => line.trim());
-            document.getElementById('whisk-prompts').value = lines.join('\\n');
-            log('Imported ' + lines.length + ' prompts');
+        reader.onload = (evt) => {
+            const lines = evt.target.result.split(/\\r?\\n/).filter(l => l.trim());
+            const hasHeader = lines[0]?.toLowerCase().includes('prompt');
+            const data = hasHeader ? lines.slice(1) : lines;
+            document.getElementById('whisk-prompts').value = data.join('\\n');
+            log('Loaded ' + data.length + ' prompts from CSV', 'success');
         };
         reader.readAsText(file);
     }
 
-    function log(msg) { const logEl = document.getElementById('whisk-log'); logEl.innerHTML = new Date().toLocaleTimeString() + ': ' + msg + '<br>' + logEl.innerHTML; }
-
-    async function startBulkProcess() {
+    async function startProcess() {
         prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim());
         if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
-        if (prompts.length > CONFIG.maxPrompts) { alert('Max ' + CONFIG.maxPrompts + ' prompts allowed'); return; }
+        if (prompts.length > CONFIG.maxPrompts) { alert('Max ' + CONFIG.maxPrompts + ' prompts'); return; }
+        
         isRunning = true; results = []; currentIndex = 0;
         document.getElementById('whisk-start').style.display = 'none';
         document.getElementById('whisk-stop').style.display = 'block';
-        document.getElementById('whisk-progress').style.display = 'block';
-        for (let i = 0; i < prompts.length && isRunning; i++) {
-            currentIndex = i; updateProgress(); log('Processing: ' + prompts[i].substring(0, 30) + '...');
-            try { await processPrompt(prompts[i]); results.push({ prompt: prompts[i], status: 'success' }); }
-            catch (err) { results.push({ prompt: prompts[i], status: 'error', error: err.message }); }
-            if (isRunning && i < prompts.length - 1) await new Promise(r => setTimeout(r, CONFIG.delayBetweenPrompts));
-        }
-        stopBulkProcess(); log('Completed! ' + results.filter(r => r.status === 'success').length + '/' + results.length + ' successful');
+        
+        await processQueue();
     }
 
-    function stopBulkProcess() { isRunning = false; document.getElementById('whisk-start').style.display = 'block'; document.getElementById('whisk-stop').style.display = 'none'; }
-    function updateProgress() { const pct = ((currentIndex + 1) / prompts.length) * 100; document.getElementById('whisk-progress-bar').style.width = pct + '%'; document.getElementById('whisk-status').textContent = (currentIndex + 1) + ' / ' + prompts.length; }
-    
-    async function processPrompt(prompt) {
-        console.log('Processing:', prompt);
-        
-        // Find Whisk input field - try multiple selectors
-        const selectors = [
-            'textarea[placeholder*="prompt"]',
-            'textarea[placeholder*="Prompt"]',
-            'textarea[placeholder*="Describe"]',
-            'textarea[aria-label*="prompt"]',
-            'textarea[aria-label*="Prompt"]',
-            'input[placeholder*="prompt"]',
-            'input[placeholder*="Prompt"]',
-            'textarea.mat-input-element',
-            'textarea[name="prompt"]',
-            'textarea[id*="prompt"]',
-            '.prompt-input textarea',
-            '[role="textbox"]',
-            'textarea',
-            'input[type="text"]'
-        ];
-        
-        let inputElement = null;
-        for (const selector of selectors) {
-            const el = document.querySelector(selector);
-            if (el && el.offsetParent !== null) { // Check if visible
-                inputElement = el;
-                console.log('Found input with selector:', selector);
-                break;
+    function stopProcess() {
+        isRunning = false;
+        document.getElementById('whisk-start').style.display = 'block';
+        document.getElementById('whisk-stop').style.display = 'none';
+        log('Stopped', 'warning');
+    }
+
+    async function processQueue() {
+        if (!isRunning || currentIndex >= prompts.length) {
+            if (currentIndex >= prompts.length) {
+                log('✅ All done! ' + results.filter(r => r.status === 'success').length + '/' + results.length + ' successful', 'success');
             }
+            stopProcess();
+            return;
         }
-        
-        if (!inputElement) {
-            throw new Error('Could not find Whisk input field');
-        }
-        
-        // Set the prompt value
-        inputElement.value = prompt;
-        inputElement.focus();
-        
-        // Trigger all possible events for React/Angular detection
-        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(eventType => {
-            const event = new Event(eventType, { bubbles: true, cancelable: true });
-            inputElement.dispatchEvent(event);
-        });
-        
-        // Also try InputEvent for modern frameworks
-        inputElement.dispatchEvent(new InputEvent('input', { 
-            bubbles: true, 
-            cancelable: true,
-            data: prompt,
-            inputType: 'insertText'
-        }));
-        
-        await new Promise(r => setTimeout(r, 500));
-        
-        // Find and click generate button
-        const buttonSelectors = [
-            'button[aria-label*="Generate"]',
-            'button[aria-label*="generate"]',
-            'button:has-text("Generate")',
-            'button:has-text("Create")',
-            'button:has-text("Whisk")',
-            'button[type="submit"]',
-            'button.generate-button',
-            'button.mat-raised-button',
-            'button[id*="generate"]',
-            'button.primary'
-        ];
-        
-        let generateButton = null;
-        for (const selector of buttonSelectors) {
-            // Handle :has-text pseudo-selector manually
-            if (selector.includes(':has-text')) {
-                const text = selector.match(/:has-text\\("(.+?)"\\)/)?.[1];
-                const buttons = Array.from(document.querySelectorAll('button'));
-                generateButton = buttons.find(btn => 
-                    btn.textContent.trim().toLowerCase().includes(text.toLowerCase()) && 
-                    btn.offsetParent !== null
-                );
-            } else {
-                const el = document.querySelector(selector);
-                if (el && el.offsetParent !== null) {
-                    generateButton = el;
-                }
-            }
-            if (generateButton) {
-                console.log('Found button with selector:', selector);
-                break;
-            }
-        }
-        
-        if (!generateButton) {
-            console.warn('Could not find generate button, trying Enter key');
-            // Fallback: simulate Enter key
-            const enterEvent = new KeyboardEvent('keydown', {
-                key: 'Enter',
-                code: 'Enter',
-                keyCode: 13,
-                which: 13,
-                bubbles: true,
-                cancelable: true
-            });
-            inputElement.dispatchEvent(enterEvent);
-        } else {
-            generateButton.click();
-        }
-        
-        await new Promise(r => setTimeout(r, 2000));
-        
-        // Wait for image generation (look for loading indicator to disappear)
+
+        const prompt = prompts[currentIndex];
+        log('Processing [' + (currentIndex + 1) + '/' + prompts.length + ']: ' + prompt.substring(0, 40) + '...', 'info');
+        updateProgress();
+
         let attempts = 0;
-        while (attempts < 60) { // Max 60 seconds
-            const loadingIndicators = document.querySelectorAll('[role="progressbar"], .loading, .spinner, mat-spinner, mat-progress-spinner');
-            if (loadingIndicators.length === 0) {
-                console.log('Generation complete');
-                break;
-            }
-            await new Promise(r => setTimeout(r, 1000));
-            attempts++;
-        }
-        
-        // Auto-download if enabled
-        if (CONFIG.autoDownload) {
+        while (attempts < CONFIG.retryAttempts) {
             try {
-                const images = document.querySelectorAll('img[src*="blob:"], img[src*="data:"], img[src*="generated"]');
-                if (images.length > 0) {
-                    const latestImage = images[images.length - 1];
-                    const canvas = document.createElement('canvas');
-                    canvas.width = latestImage.naturalWidth;
-                    canvas.height = latestImage.naturalHeight;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(latestImage, 0, 0);
-                    canvas.toBlob(blob => {
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = 'whisk-' + Date.now() + '.png';
-                        a.click();
-                    });
+                const inputField = findElement(CONFIG.inputSelectors);
+                const submitBtn = findElement(CONFIG.buttonSelectors, true);
+
+                if (!inputField) throw new Error('Input field not found');
+                if (!submitBtn) throw new Error('Submit button not found');
+
+                setReactValue(inputField, '');
+                await sleep(300);
+                setReactValue(inputField, prompt);
+                await sleep(1000);
+
+                submitBtn.click();
+                log('✓ Generated', 'success');
+                results.push({ prompt, status: 'success' });
+
+                const waitTime = randomDelay();
+                log('⏳ Waiting ' + (waitTime/1000).toFixed(0) + 's...', 'info');
+                await sleep(waitTime);
+
+                currentIndex++;
+                updateProgress();
+                processQueue();
+                return;
+
+            } catch (error) {
+                attempts++;
+                log('Attempt ' + attempts + ' failed: ' + error.message, 'error');
+                if (attempts >= CONFIG.retryAttempts) {
+                    log('⏭️ Skipping', 'warning');
+                    results.push({ prompt, status: 'error', error: error.message });
+                    currentIndex++;
+                    updateProgress();
+                    processQueue();
+                    return;
                 }
-            } catch (err) {
-                console.warn('Auto-download failed:', err);
+                await sleep(3000);
             }
         }
-    }
-    
-    function exportResults() {
-        if (results.length === 0) { alert('No results to export'); return; }
-        const csv = 'Prompt,Status,Error\\n' + results.map(r => '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"').join('\\n');
-        const blob = new Blob([csv], { type: 'text/csv' }); const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = 'whisk-results-' + Date.now() + '.csv'; a.click();
     }
 
-    initializeUI();
+    function exportResults() {
+        if (results.length === 0) { alert('No results'); return; }
+        const csv = 'Prompt,Status,Error\\n' + results.map(r => '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"').join('\\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'whisk-results-' + Date.now() + '.csv';
+        a.click();
+    }
+
+    // Initialize after page load
+    setTimeout(createUI, 2000);
 })();
         `;
     } else {
@@ -356,76 +283,62 @@ function getScriptCode(tier) {
 // WHISK BULK PROMPTER FREE
 (function() {
     'use strict';
-    const CONFIG = { tier: 'free', maxPrompts: 10, autoDownload: false, delayBetweenPrompts: 3000 };
+    const CONFIG = {
+        tier: 'free',
+        maxPrompts: 10,
+        minDelay: 30000,
+        maxDelay: 40000,
+        retryAttempts: 3,
+        inputSelectors: [
+            "textarea[placeholder*='Describe']",
+            "textarea[placeholder*='describe']",
+            "textarea[aria-label*='prompt']",
+            "textarea",
+            "input[type='text']"
+        ],
+        buttonSelectors: [
+            "button[aria-label*='Generate']",
+            "button[aria-label*='generate']",
+            "button[type='submit']"
+        ]
+    };
+    
     let prompts = [], currentIndex = 0, isRunning = false;
 
-    // Wait for /project page to be ready
-    async function waitForProjectPage() {
-        console.log('Waiting for Whisk project page...');
-        
-        // Check if we're on the project page - MUST have /project in URL
-        const isProjectPage = () => window.location.href.includes('/project');
-        
-        // If not on project page, wait for navigation
-        if (!isProjectPage()) {
-            console.log('Not on /project page yet. Current URL:', window.location.href);
-            console.log('Please navigate to a project to use Bulk Prompter.');
-            
-            // Set up a listener to initialize when URL changes to /project
-            return new Promise((resolve) => {
-                const urlChecker = setInterval(() => {
-                    if (isProjectPage()) {
-                        console.log('Now on project page:', window.location.href);
-                        clearInterval(urlChecker);
-                        setTimeout(() => resolve(true), 2000);
-                    }
-                }, 500);
-            });
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
+
+    function findElement(selectors, searchText = null) {
+        for (let selector of selectors) {
+            try {
+                const elem = document.querySelector(selector);
+                if (elem) return elem;
+            } catch (e) { continue; }
         }
-        
-        console.log('On project page:', window.location.href);
-        
-        // Wait for the prompt textarea to appear
-        const promptSelectors = [
-            'textarea[placeholder*="prompt"]',
-            'textarea[placeholder*="Prompt"]',
-            'textarea[placeholder*="Describe"]',
-            'input[placeholder*="prompt"]',
-            '[role="textbox"]',
-            'textarea'
-        ];
-        
-        let attempts = 0;
-        let inputFound = false;
-        while (!inputFound && attempts < 30) {
-            for (const selector of promptSelectors) {
-                const el = document.querySelector(selector);
-                if (el && el.offsetParent !== null) {
-                    inputFound = true;
-                    console.log('Found prompt input:', selector);
-                    break;
-                }
-            }
-            if (!inputFound) {
-                await new Promise(r => setTimeout(r, 500));
-                attempts++;
+        if (searchText) {
+            const buttons = document.querySelectorAll('button');
+            for (let btn of buttons) {
+                const text = btn.textContent.toLowerCase().trim();
+                if (text.includes('generate') || text.includes('create')) return btn;
             }
         }
-        
-        return inputFound;
+        return null;
     }
 
-    async function initializeUI() {
-        const ready = await waitForProjectPage();
-        if (ready) {
-            const existing = document.getElementById('whisk-bulk-panel');
-            if (existing) existing.remove();
-            createUI();
-            console.log('Whisk Bulk Prompter FREE loaded!');
-        }
+    function setReactValue(element, value) {
+        let prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+        const nativeSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+        if (nativeSetter) nativeSetter.call(element, value);
+        else element.value = value;
+        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(evt => {
+            element.dispatchEvent(new Event(evt, { bubbles: true }));
+        });
     }
 
     function createUI() {
+        const existing = document.getElementById('whisk-bulk-panel');
+        if (existing) existing.remove();
+
         const panel = document.createElement('div');
         panel.id = 'whisk-bulk-panel';
         panel.innerHTML = \`
@@ -435,172 +348,100 @@ function getScriptCode(tier) {
                         <h3 style="margin:0;color:#888;">⚡ Whisk Bulk Prompter</h3>
                         <span style="background:#444;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">FREE</span>
                     </div>
-                    <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;padding:0;margin:0;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">✕</button>
+                    <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;">✕</button>
                 </div>
-                <textarea id="whisk-prompts" placeholder="Enter prompts (max 10)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
+                <textarea id="whisk-prompts" placeholder="Enter prompts (max 10)..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
                 <p style="color:#666;font-size:11px;margin:10px 0;">Free: Max 10 prompts. <a href="#" style="color:#00d9ff;">Upgrade to PRO</a></p>
-                <div id="whisk-progress" style="display:none;margin-bottom:15px;">
+                <div id="whisk-progress" style="margin:10px 0;">
                     <div style="background:#16213e;border-radius:8px;overflow:hidden;height:16px;"><div id="whisk-progress-bar" style="height:100%;background:#666;width:0%;transition:width 0.3s;"></div></div>
-                    <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:12px;">0 / 0</div>
+                    <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:11px;">0/0</div>
                 </div>
                 <div style="display:flex;gap:10px;">
                     <button id="whisk-start" style="flex:1;padding:12px;background:#444;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">▶ Start</button>
                     <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
-                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;" title="Clear prompts">🗑</button>
+                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
                 </div>
             </div>
         \`;
         document.body.appendChild(panel);
-        document.getElementById('whisk-start').addEventListener('click', startBulkProcess);
-        document.getElementById('whisk-stop').addEventListener('click', stopBulkProcess);
-        document.getElementById('whisk-clear').addEventListener('click', function() {
+        
+        document.getElementById('whisk-start').addEventListener('click', startProcess);
+        document.getElementById('whisk-stop').addEventListener('click', stopProcess);
+        document.getElementById('whisk-clear').addEventListener('click', () => {
             document.getElementById('whisk-prompts').value = '';
-            console.log('Prompts cleared');
+            currentIndex = 0;
+            updateProgress();
         });
-        document.getElementById('whisk-close').addEventListener('click', function() {
-            panel.remove();
-            console.log('Whisk Bulk Prompter closed');
-        });
+        document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
+        
+        console.log('Whisk FREE Ready');
     }
 
-    async function startBulkProcess() {
+    function updateProgress() {
+        const pct = prompts.length > 0 ? ((currentIndex / prompts.length) * 100).toFixed(0) : 0;
+        document.getElementById('whisk-progress-bar').style.width = pct + '%';
+        document.getElementById('whisk-status').textContent = currentIndex + '/' + prompts.length;
+    }
+
+    async function startProcess() {
         prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim()).slice(0, CONFIG.maxPrompts);
         if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
-        isRunning = true;
+        
+        isRunning = true; currentIndex = 0;
         document.getElementById('whisk-start').style.display = 'none';
         document.getElementById('whisk-stop').style.display = 'block';
-        document.getElementById('whisk-progress').style.display = 'block';
-        for (let i = 0; i < prompts.length && isRunning; i++) {
-            currentIndex = i;
-            const pct = ((i + 1) / prompts.length) * 100;
-            document.getElementById('whisk-progress-bar').style.width = pct + '%';
-            document.getElementById('whisk-status').textContent = (i + 1) + ' / ' + prompts.length;
-            console.log('Processing:', prompts[i]);
-            try { await processPrompt(prompts[i]); }
-            catch (err) { console.error('Error:', err.message); }
-            if (isRunning && i < prompts.length - 1) await new Promise(r => setTimeout(r, CONFIG.delayBetweenPrompts));
-        }
-        stopBulkProcess();
+        
+        await processQueue();
     }
 
-    function stopBulkProcess() { isRunning = false; document.getElementById('whisk-start').style.display = 'block'; document.getElementById('whisk-stop').style.display = 'none'; }
+    function stopProcess() {
+        isRunning = false;
+        document.getElementById('whisk-start').style.display = 'block';
+        document.getElementById('whisk-stop').style.display = 'none';
+    }
 
-    async function processPrompt(prompt) {
-        console.log('Processing:', prompt);
-        
-        // Find Whisk input field - try multiple selectors
-        const selectors = [
-            'textarea[placeholder*="prompt"]',
-            'textarea[placeholder*="Prompt"]',
-            'textarea[placeholder*="Describe"]',
-            'textarea[aria-label*="prompt"]',
-            'textarea[aria-label*="Prompt"]',
-            'input[placeholder*="prompt"]',
-            'input[placeholder*="Prompt"]',
-            'textarea.mat-input-element',
-            'textarea[name="prompt"]',
-            'textarea[id*="prompt"]',
-            '.prompt-input textarea',
-            '[role="textbox"]',
-            'textarea',
-            'input[type="text"]'
-        ];
-        
-        let inputElement = null;
-        for (const selector of selectors) {
-            const el = document.querySelector(selector);
-            if (el && el.offsetParent !== null) {
-                inputElement = el;
-                console.log('Found input with selector:', selector);
-                break;
-            }
+    async function processQueue() {
+        if (!isRunning || currentIndex >= prompts.length) {
+            stopProcess();
+            return;
         }
-        
-        if (!inputElement) {
-            throw new Error('Could not find Whisk input field');
-        }
-        
-        inputElement.value = prompt;
-        inputElement.focus();
-        
-        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(eventType => {
-            const event = new Event(eventType, { bubbles: true, cancelable: true });
-            inputElement.dispatchEvent(event);
-        });
-        
-        inputElement.dispatchEvent(new InputEvent('input', { 
-            bubbles: true, 
-            cancelable: true,
-            data: prompt,
-            inputType: 'insertText'
-        }));
-        
-        await new Promise(r => setTimeout(r, 500));
-        
-        const buttonSelectors = [
-            'button[aria-label*="Generate"]',
-            'button[aria-label*="generate"]',
-            'button:has-text("Generate")',
-            'button:has-text("Create")',
-            'button:has-text("Whisk")',
-            'button[type="submit"]',
-            'button.generate-button',
-            'button.mat-raised-button',
-            'button[id*="generate"]',
-            'button.primary'
-        ];
-        
-        let generateButton = null;
-        for (const selector of buttonSelectors) {
-            if (selector.includes(':has-text')) {
-                const text = selector.match(/:has-text\\("(.+?)"\\)/)?.[1];
-                const buttons = Array.from(document.querySelectorAll('button'));
-                generateButton = buttons.find(btn => 
-                    btn.textContent.trim().toLowerCase().includes(text.toLowerCase()) && 
-                    btn.offsetParent !== null
-                );
-            } else {
-                const el = document.querySelector(selector);
-                if (el && el.offsetParent !== null) {
-                    generateButton = el;
-                }
-            }
-            if (generateButton) {
-                console.log('Found button with selector:', selector);
-                break;
-            }
-        }
-        
-        if (!generateButton) {
-            console.warn('Could not find generate button, trying Enter key');
-            const enterEvent = new KeyboardEvent('keydown', {
-                key: 'Enter',
-                code: 'Enter',
-                keyCode: 13,
-                which: 13,
-                bubbles: true,
-                cancelable: true
-            });
-            inputElement.dispatchEvent(enterEvent);
-        } else {
-            generateButton.click();
-        }
-        
-        await new Promise(r => setTimeout(r, 2000));
-        
-        let attempts = 0;
-        while (attempts < 60) {
-            const loadingIndicators = document.querySelectorAll('[role="progressbar"], .loading, .spinner, mat-spinner, mat-progress-spinner');
-            if (loadingIndicators.length === 0) {
-                console.log('Generation complete');
-                break;
-            }
-            await new Promise(r => setTimeout(r, 1000));
-            attempts++;
+
+        const prompt = prompts[currentIndex];
+        console.log('Processing [' + (currentIndex + 1) + '/' + prompts.length + ']:', prompt);
+        updateProgress();
+
+        try {
+            const inputField = findElement(CONFIG.inputSelectors);
+            const submitBtn = findElement(CONFIG.buttonSelectors, true);
+
+            if (!inputField) throw new Error('Input not found');
+            if (!submitBtn) throw new Error('Button not found');
+
+            setReactValue(inputField, '');
+            await sleep(300);
+            setReactValue(inputField, prompt);
+            await sleep(1000);
+
+            submitBtn.click();
+            console.log('Generated');
+
+            const waitTime = randomDelay();
+            console.log('Waiting ' + (waitTime/1000).toFixed(0) + 's...');
+            await sleep(waitTime);
+
+            currentIndex++;
+            updateProgress();
+            processQueue();
+
+        } catch (error) {
+            console.error('Error:', error.message);
+            currentIndex++;
+            updateProgress();
+            processQueue();
         }
     }
 
-    initializeUI();
+    setTimeout(createUI, 2000);
 })();
         `;
     }
