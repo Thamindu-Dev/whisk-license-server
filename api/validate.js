@@ -520,7 +520,7 @@ function getScriptCode(tier) {
                 <div style="background:#16213e;padding:10px;border-radius:8px;margin-bottom:10px;text-align:center;">
                     <span style="color:#888;font-size:12px;">Weekly Limit: </span>
                     <span id="whisk-remaining" style="color:#00d9ff;font-weight:bold;font-size:14px;">\${remainingCount}</span>
-                    <span style="color:#888;font-size:12px;"> / 5 remaining</span>
+                    <span style="color:#888;font-size:12px;"> / 5 prompts remaining</span>
                 </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
                 <div id="whisk-progress" style="margin:10px 0;">
@@ -589,7 +589,7 @@ function getScriptCode(tier) {
         });
         document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
         
-        console.log('Whisk FREE Ready - ' + remainingCount + ' images remaining this week');
+        console.log('Whisk FREE Ready - ' + remainingCount + ' prompts remaining this week');
     }
 
     function updateRemainingDisplay() {
@@ -613,7 +613,7 @@ function getScriptCode(tier) {
         updateRemainingDisplay();
         
         if (remainingCount <= 0) {
-            alert('Weekly limit reached! You have used all 5 free images this week.\\n\\nUpgrade to PRO for unlimited bulk generation!');
+            alert('Weekly limit reached! You have used all 5 free prompts this week.\\n\\nUpgrade to PRO for unlimited bulk generation!');
             return;
         }
         
@@ -623,7 +623,7 @@ function getScriptCode(tier) {
         // Limit prompts to remaining quota
         if (prompts.length > remainingCount) {
             prompts = prompts.slice(0, remainingCount);
-            alert('You can only generate ' + remainingCount + ' more images this week. Processing ' + remainingCount + ' prompts.');
+            alert('You can only run ' + remainingCount + ' more prompts this week. Processing ' + remainingCount + ' prompts.');
         }
         
         isRunning = true; currentIndex = 0;
