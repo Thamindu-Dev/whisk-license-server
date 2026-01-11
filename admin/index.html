@@ -1126,10 +1126,10 @@
                         <td>${license.activationCount || 0} / ${license.maxActivations}</td>
                         <td>${license.expiresAt}</td>
                         <td class="actions-cell">
-                            <button class="btn-edit" onclick="copyInstallInstructions('${license.licenseKey}', '${license.email}')" title="Copy Install Instructions">📋</button>
-                            <button class="btn-edit" onclick="openActionsModal('${license.licenseKey}')">⚡</button>
-                            <button class="btn-edit" onclick="editLicense('${license.licenseKey}')">✏️</button>
-                            <button class="btn-delete" onclick="deleteLicense('${license.licenseKey}')">🗑️</button>
+                            <button class="btn-edit btn-copy-instructions" data-key="${escapeHtml(license.licenseKey)}" data-email="${escapeHtml(license.email)}" title="Copy Install Instructions">📋</button>
+                            <button class="btn-edit btn-actions" data-key="${escapeHtml(license.licenseKey)}">⚡</button>
+                            <button class="btn-edit btn-edit-license" data-key="${escapeHtml(license.licenseKey)}">✏️</button>
+                            <button class="btn-delete btn-delete-license" data-key="${escapeHtml(license.licenseKey)}">🗑️</button>
                         </td>
                     </tr>
                 `;
@@ -1243,12 +1243,42 @@ Enjoy! ⚡`;
         // Filter licenses
         function filterLicenses() {
             const search = document.getElementById('searchInput').value.toLowerCase();
-            const filtered = licensesData.filter(l => 
+            const filtered = licensesData.filter(l =>
                 l.licenseKey.toLowerCase().includes(search) ||
                 l.email.toLowerCase().includes(search)
             );
             renderLicensesTable(filtered);
         }
+
+        // HTML escape helper function
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Setup event delegation for table action buttons
+        document.addEventListener('DOMContentLoaded', () => {
+            const licensesTable = document.getElementById('licensesTable');
+            if (licensesTable) {
+                licensesTable.addEventListener('click', (e) => {
+                    const target = e.target;
+                    const licenseKey = target.getAttribute('data-key');
+                    if (!licenseKey) return;
+
+                    if (target.classList.contains('btn-copy-instructions')) {
+                        const email = target.getAttribute('data-email');
+                        copyInstallInstructions(licenseKey, email);
+                    } else if (target.classList.contains('btn-actions')) {
+                        openActionsModal(licenseKey);
+                    } else if (target.classList.contains('btn-edit-license')) {
+                        editLicense(licenseKey);
+                    } else if (target.classList.contains('btn-delete-license')) {
+                        deleteLicense(licenseKey);
+                    }
+                });
+            }
+        });
 
         // Show page
         function showPage(page) {
