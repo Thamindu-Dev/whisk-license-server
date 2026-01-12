@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         Whisk Bulk Prompter Pro - Licensed
+// @name         Whisk Bulk Prompter - Open Source
 // @namespace    http://tampermonkey.net/
-// @version      5.2
-// @description  Licensed bulk prompting tool for Whisk AI with server-side validation
-// @author       Thamindu Dev
+// @version      6.0
+// @description  Open source bulk prompting tool for Whisk AI - No license required
+// @author       Open Source
 // @match        https://labs.google/fx/tools/whisk*
 // @match        https://labs.google.com/fx/tools/whisk*
 // @grant        GM_getValue
@@ -11,15 +11,344 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
 // @grant        GM_addStyle
-// @connect      whisk-license-server-v458.vercel.app
-// @connect      *.vercel.app
+// @connect      *
 // @updateURL    https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js
 // @downloadURL  https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js
 // ==/UserScript==
 
-/*
- * Obfuscated Loader - Whisk Bulk Prompter Pro
- * Protected by server-side encryption
- * Unauthorized modification will break functionality
- */
-(function(_0x4a8f){const _0x2b7c=['whisk_license_key','whisk_device_id','whisk_validation_cache'];const _0x5e9d={_0xa:atob('aHR0cHM6Ly93aGlzay1saWNlbnNlLXNlcnZlci12NDU4LnZlcmNlbC5hcHA='),_0xb:'/api/validate',_0xc:'/api/decrypt',_0xd:'/api/version',_0xe:86400000,_0xf:'5.2'};const _0x3f2a=_0x5e9d._0xa;const _0x7c1b=_0x3f2a+_0x5e9d._0xb;const _0x8d2e=_0x3f2a+_0x5e9d._0xc;const _0x9e3f=_0x3f2a+_0x5e9d._0xd;function _0x1a2b(){const _0xc=document.createElement('canvas');const _0xctx=_0xc.getContext('2d');_0xctx.textBaseline='top';_0xctx.font='14px Arial';_0xctx.fillText(atob('d2hpc2stZnA='),2,2);const _0xfp=_0xc.toDataURL()+navigator.userAgent+navigator.language+screen.width+'x'+screen.height+new Date().getTimezoneOffset()+(navigator.hardwareConcurrency||4);let _0xh=0;for(let i=0;i<_0xfp.length;i++){_0xh=((_0xh<<5)-_0xh)+_0xfp.charCodeAt(i);_0xh=_0xh&_0xh;}return'WD'+Math.abs(_0xh).toString(36)+Date.now().toString(36);}function _0x4c5d(){let _0xid=GM_getValue(_0x2b7c[1]);if(!_0xid){_0xid=_0x1a2b();GM_setValue(_0x2b7c[1],_0xid);}return _0xid;}function _0x6e7f(){return new Promise((_0xres,_0xrej)=>{GM_xmlhttpRequest({method:'GET',url:_0x9e3f+'?v='+_0x5e9d._0xf,onload:function(_0xr){try{const _0xd=JSON.parse(_0xr.responseText);if(_0xd.needsUpdate&&_0xd.isCritical){_0xrej({type:'update',data:_0xd});}else{_0xres(_0xd);}}catch(e){_0xres({isOutdated:false});}},onerror:()=>_0xres({isOutdated:false})});});}async function _0x8a9b(_0xkey){return new Promise((_0xres,_0xrej)=>{GM_xmlhttpRequest({method:'POST',url:_0x7c1b,headers:{'Content-Type':'application/json'},data:JSON.stringify({licenseKey:_0xkey,deviceFingerprint:_0x4c5d()}),onload:function(_0xr){try{const _0xd=JSON.parse(_0xr.responseText);if(_0xd.valid){GM_setValue(_0x2b7c[2],{timestamp:Date.now(),payload:_0xd.payload,encryptedCode:_0xd.encryptedCode});_0xres(_0xd);}else{_0xrej(_0xd.error||'Invalid license');}}catch(e){_0xrej('Server error');}},onerror:function(){const _0xcache=GM_getValue(_0x2b7c[2]);if(_0xcache&&(Date.now()-_0xcache.timestamp)<_0x5e9d._0xe){_0xres({valid:true,payload:_0xcache.payload,encryptedCode:_0xcache.encryptedCode,cached:true});}else{_0xrej('Network error');}}});});}async function _0xbc3d(_0xenc){return new Promise((_0xres,_0xrej)=>{GM_xmlhttpRequest({method:'POST',url:_0x8d2e,headers:{'Content-Type':'application/json'},data:JSON.stringify({encryptedData:_0xenc.encryptedData,iv:_0xenc.iv}),onload:function(_0xr){try{const _0xd=JSON.parse(_0xr.responseText);if(_0xd.success&&_0xd.code){(new Function(_0xd.code))();_0xres();}else{_0xrej('Decryption failed');}}catch(e){_0xrej('Execution error');}},onerror:()=>_0xrej('Network error')});});}function _0xde4f(){GM_addStyle(`#whisk-modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}#whisk-modal{background:linear-gradient(145deg,#1a1a2e,#16213e);padding:40px;border-radius:20px;width:420px;box-shadow:0 25px 80px rgba(0,217,255,0.15);border:1px solid rgba(0,217,255,0.1)}#whisk-modal h2{color:#00d9ff;margin:0 0 8px 0;font-size:28px;text-align:center}#whisk-modal p{color:#888;margin:0 0 30px 0;text-align:center;font-size:14px}#whisk-modal input{width:100%;padding:16px;background:#0a0a15;border:2px solid #0f3460;border-radius:10px;color:#fff;font-size:15px;text-align:center;letter-spacing:1px;box-sizing:border-box;outline:none;transition:all 0.3s}#whisk-modal input:focus{border-color:#00d9ff;box-shadow:0 0 20px rgba(0,217,255,0.2)}#whisk-modal input::placeholder{color:#444}#whisk-modal button{width:100%;padding:16px;margin-top:20px;background:linear-gradient(135deg,#00d9ff,#00ff88);border:none;border-radius:10px;color:#000;font-size:16px;font-weight:600;cursor:pointer;transition:all 0.3s}#whisk-modal button:hover{transform:translateY(-2px);box-shadow:0 15px 40px rgba(0,217,255,0.3)}#whisk-error{color:#ff4757;margin-top:15px;text-align:center;font-size:13px;display:none}.whisk-logo{font-size:50px;text-align:center;margin-bottom:15px}@keyframes whisk-spin{to{transform:rotate(360deg)}}#whisk-loading{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center}#whisk-loading .spinner{width:50px;height:50px;border:3px solid #0f3460;border-top-color:#00d9ff;border-radius:50%;animation:whisk-spin 0.8s linear infinite}#whisk-loading p{color:#00d9ff;margin-top:25px;font-size:16px;font-family:-apple-system,sans-serif}#whisk-update-modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);z-index:100001;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,sans-serif}#whisk-update-modal .content{background:#1a1a2e;padding:40px;border-radius:20px;text-align:center;max-width:400px}#whisk-update-modal h2{color:#ff4757;margin:0 0 20px 0}#whisk-update-modal p{color:#888;margin:0 0 25px 0}#whisk-update-modal a{display:inline-block;padding:15px 40px;background:linear-gradient(135deg,#00d9ff,#00ff88);border-radius:10px;color:#000;text-decoration:none;font-weight:600}`);const _0xm=document.createElement('div');_0xm.id='whisk-modal-overlay';_0xm.innerHTML=`<div id="whisk-modal"><div class="whisk-logo">\u26A1</div><h2>Whisk Bulk Prompter</h2><p>Enter your license key to activate</p><input type="text" id="whisk-license-input" placeholder="WHISK-PRO-XXXX-XXXXXXXX" autocomplete="off" spellcheck="false"><div id="whisk-error"></div><button id="whisk-activate-btn">\uD83D\uDD10 Activate License</button></div>`;document.body.appendChild(_0xm);document.getElementById('whisk-activate-btn').onclick=_0xf012;document.getElementById('whisk-license-input').onkeypress=(e)=>{if(e.key==='Enter')_0xf012();};}function _0x1234(_0xmsg){let _0xel=document.getElementById('whisk-loading');if(!_0xel){_0xel=document.createElement('div');_0xel.id='whisk-loading';_0xel.innerHTML=`<div class="spinner"></div><p>${_0xmsg}</p>`;document.body.appendChild(_0xel);}else{_0xel.querySelector('p').textContent=_0xmsg;_0xel.style.display='flex';}}function _0x2345(){const _0xel=document.getElementById('whisk-loading');if(_0xel)_0xel.remove();}function _0x3456(){const _0xel=document.getElementById('whisk-modal-overlay');if(_0xel)_0xel.remove();}function _0x4567(_0xmsg){const _0xel=document.getElementById('whisk-error');if(_0xel){_0xel.textContent=_0xmsg;_0xel.style.display='block';}}function _0x5678(_0xdata){const _0xm=document.createElement('div');_0xm.id='whisk-update-modal';_0xm.innerHTML=`<div class="content"><h2>\u26A0\uFE0F Update Required</h2><p>${_0xdata.updateMessage||'A critical update is available. Please update to continue using Whisk Bulk Prompter.'}</p><a href="${_0xdata.downloadUrl}" target="_blank">\uD83D\uDD04 Update Now</a></div>`;document.body.appendChild(_0xm);}async function _0xf012(){const _0xinput=document.getElementById('whisk-license-input');const _0xkey=_0xinput.value.trim().toUpperCase();if(!_0xkey||_0xkey.length<10){_0x4567('Please enter a valid license key');return;}_0x3456();_0x1234('\uD83D\uDD10 Validating license...');try{const _0xresult=await _0x8a9b(_0xkey);GM_setValue(_0x2b7c[0],_0xkey);_0x1234('\u2705 License valid! Loading...');await _0xbc3d(_0xresult.encryptedCode);GM_notification({text:`${_0xresult.payload.tier.toUpperCase()} | ${_0xresult.payload.maxPrompts} prompts | Expires: ${_0xresult.payload.expiresAt}`,title:'\u26A1 Whisk Pro Activated!',timeout:5000});setTimeout(_0x2345,1500);}catch(_0xerror){_0x2345();GM_setValue(_0x2b7c[0],'');_0xde4f();setTimeout(()=>_0x4567(typeof _0xerror==='string'?_0xerror:'Activation failed'),100);}}async function _0xinit(){try{const _0xver=await _0x6e7f();if(_0xver.isOutdated&&!_0xver.needsUpdate){GM_notification({text:'A new version is available. Update for latest features!',title:'\uD83D\uDD04 Update Available',timeout:8000});}}catch(_0xe){if(_0xe.type==='update'){_0x5678(_0xe.data);return;}}const _0xkey=GM_getValue(_0x2b7c[0]);if(!_0xkey){_0xde4f();return;}_0x1234('\uD83D\uDD10 Verifying license...');try{const _0xresult=await _0x8a9b(_0xkey);_0x1234('\u2705 Loading...');await _0xbc3d(_0xresult.encryptedCode);if(!_0xresult.cached){GM_notification({text:`${_0xresult.payload.tier.toUpperCase()} tier active`,title:'\u26A1 Whisk Pro',timeout:3000});}setTimeout(_0x2345,1000);}catch(_0xerror){_0x2345();GM_setValue(_0x2b7c[0],'');_0xde4f();setTimeout(()=>_0x4567('Session expired. Please re-enter license.'),100);}}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',()=>setTimeout(_0xinit,1000));}else{setTimeout(_0xinit,1000);}})();
+(function() {
+    'use strict';
+
+    const API_BASE = window.location.hostname.includes('vercel.app')
+        ? 'https://whisk-license-server-v458.vercel.app'
+        : 'http://localhost:3000';
+
+    async function loadScriptFromServer() {
+        try {
+            const response = await fetch(API_BASE + '/api/validate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            });
+            const data = await response.json();
+            if (data.success && data.code) {
+                eval(data.code);
+            } else {
+                throw new Error('Invalid response from server');
+            }
+        } catch (error) {
+            console.error('[Whisk] Failed to load script:', error);
+            // Fallback: Load the script directly if server fails
+            loadScriptDirectly();
+        }
+    }
+
+    function loadScriptDirectly() {
+        // Embedded fallback script - same functionality without server call
+        const CONFIG = {
+            minDelay: 25000,
+            maxDelay: 35000,
+            retryAttempts: 3,
+            inputSelectors: [
+                "textarea[placeholder*='Describe']",
+                "textarea[placeholder*='describe']",
+                "textarea[aria-label*='prompt']",
+                "textarea[aria-label*='Prompt']",
+                "textarea.prompt-input",
+                "textarea",
+                "input[type='text']"
+            ],
+            buttonSelectors: [
+                "button[aria-label*='Generate']",
+                "button[aria-label*='generate']",
+                "button[type='submit']",
+                "button.generate-button",
+                "button.submit-button"
+            ]
+        };
+
+        let prompts = [], currentIndex = 0, isRunning = false, results = [];
+        let logPanel, progressBar;
+        let generatedImages = [];
+
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+        const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
+
+        function log(msg, type = 'info') {
+            const colors = { info: '#2196F3', success: '#4CAF50', error: '#F44336', warning: '#FF9800' };
+            console.log('[Whisk] ' + msg);
+            if (logPanel) {
+                const entry = document.createElement('div');
+                entry.style.color = colors[type] || '#fff';
+                entry.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+                logPanel.appendChild(entry);
+                logPanel.scrollTop = logPanel.scrollHeight;
+            }
+        }
+
+        function updateProgress() {
+            if (progressBar && prompts.length > 0) {
+                const percent = ((currentIndex / prompts.length) * 100).toFixed(1);
+                progressBar.style.width = percent + '%';
+                document.getElementById('whisk-status').textContent = currentIndex + '/' + prompts.length + ' (' + percent + '%)';
+            }
+        }
+
+        function findElement(selectors, searchText = null) {
+            for (let selector of selectors) {
+                try {
+                    const elem = document.querySelector(selector);
+                    if (elem) { log('Found: ' + selector, 'success'); return elem; }
+                } catch (e) { continue; }
+            }
+            if (searchText) {
+                const buttons = document.querySelectorAll('button');
+                for (let btn of buttons) {
+                    const text = btn.textContent.toLowerCase().trim();
+                    if (text.includes('generate') || text.includes('create') || text.includes('submit')) {
+                        log('Found button by text: ' + btn.textContent, 'success');
+                        return btn;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function setReactValue(element, value) {
+            let prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+            const nativeSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+            if (nativeSetter) nativeSetter.call(element, value);
+            else element.value = value;
+            ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(evt => {
+                element.dispatchEvent(new Event(evt, { bubbles: true }));
+            });
+        }
+
+        function createUI() {
+            const existing = document.getElementById('whisk-bulk-panel');
+            if (existing) existing.remove();
+
+            const panel = document.createElement('div');
+            panel.id = 'whisk-bulk-panel';
+            panel.innerHTML = `
+                <div style="position:fixed;top:10px;right:10px;width:400px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+                        <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter</h3>
+                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">Open Source</span>
+                        <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;margin-left:auto;">✕</button>
+                    </div>
+                    <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
+                    <div style="margin:10px 0;">
+                        <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Or import CSV:</label>
+                        <input type="file" id="whisk-csv" accept=".csv,.txt" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;box-sizing:border-box;">
+                    </div>
+                    <div id="whisk-progress" style="margin:15px 0;">
+                        <div style="background:#16213e;border-radius:8px;overflow:hidden;height:20px;"><div id="whisk-progress-bar" style="height:100%;background:linear-gradient(90deg,#00d9ff,#00ff88);width:0%;transition:width 0.3s;"></div></div>
+                        <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:12px;">0/0 (0%)</div>
+                    </div>
+                    <div style="display:flex;gap:10px;">
+                        <button id="whisk-start" style="flex:1;padding:12px;background:linear-gradient(135deg,#00d9ff,#00ff88);border:none;border-radius:8px;color:#000;font-weight:bold;cursor:pointer;">▶ Start</button>
+                        <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
+                        <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
+                        <button id="whisk-export" style="padding:12px;background:#0f3460;border:none;border-radius:8px;color:#fff;cursor:pointer;">📥</button>
+                    </div>
+                    <button id="whisk-download-all" style="width:100%;margin-top:10px;padding:12px;background:linear-gradient(135deg,#667eea,#764ba2);border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">⬇️ Download All Created (<span id="whisk-img-count">0</span>)</button>
+                    <div id="whisk-log" style="margin-top:15px;max-height:120px;overflow-y:auto;font-size:11px;background:#000;padding:8px;border-radius:6px;"></div>
+                </div>
+            `;
+            document.body.appendChild(panel);
+
+            logPanel = document.getElementById('whisk-log');
+            progressBar = document.getElementById('whisk-progress-bar');
+
+            document.getElementById('whisk-start').addEventListener('click', startProcess);
+            document.getElementById('whisk-stop').addEventListener('click', stopProcess);
+            document.getElementById('whisk-clear').addEventListener('click', () => {
+                document.getElementById('whisk-prompts').value = '';
+                logPanel.innerHTML = '';
+                results = []; currentIndex = 0;
+                generatedImages = [];
+                updateProgress();
+                updateImageCount();
+                log('Cleared', 'info');
+            });
+            document.getElementById('whisk-export').addEventListener('click', exportResults);
+            document.getElementById('whisk-download-all').addEventListener('click', downloadAllImages);
+            document.getElementById('whisk-csv').addEventListener('change', handleCSV);
+            document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
+
+            log('Whisk Bulk Prompter Ready - Open Source Version', 'success');
+        }
+
+        function handleCSV(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const lines = evt.target.result.split(/\r?\n/).filter(l => l.trim());
+                const hasHeader = lines[0]?.toLowerCase().includes('prompt');
+                const data = hasHeader ? lines.slice(1) : lines;
+                document.getElementById('whisk-prompts').value = data.join('\n');
+                log('Loaded ' + data.length + ' prompts from CSV', 'success');
+            };
+            reader.readAsText(file);
+        }
+
+        async function startProcess() {
+            prompts = document.getElementById('whisk-prompts').value.split('\n').filter(p => p.trim());
+            if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
+
+            isRunning = true; results = []; currentIndex = 0;
+            document.getElementById('whisk-start').style.display = 'none';
+            document.getElementById('whisk-stop').style.display = 'block';
+
+            await processQueue();
+        }
+
+        function stopProcess() {
+            isRunning = false;
+            document.getElementById('whisk-start').style.display = 'block';
+            document.getElementById('whisk-stop').style.display = 'none';
+            log('Stopped', 'warning');
+        }
+
+        async function processQueue() {
+            if (!isRunning || currentIndex >= prompts.length) {
+                if (currentIndex >= prompts.length) {
+                    log('✅ All done! ' + results.filter(r => r.status === 'success').length + '/' + results.length + ' successful', 'success');
+                }
+                stopProcess();
+                return;
+            }
+
+            const prompt = prompts[currentIndex];
+            log('Processing [' + (currentIndex + 1) + '/' + prompts.length + ']: ' + prompt.substring(0, 40) + '...', 'info');
+            updateProgress();
+
+            let attempts = 0;
+            while (attempts < CONFIG.retryAttempts) {
+                try {
+                    const inputField = findElement(CONFIG.inputSelectors);
+                    const submitBtn = findElement(CONFIG.buttonSelectors, true);
+
+                    if (!inputField) throw new Error('Input field not found');
+                    if (!submitBtn) throw new Error('Submit button not found');
+
+                    setReactValue(inputField, '');
+                    await sleep(300);
+                    setReactValue(inputField, prompt);
+                    await sleep(1000);
+
+                    submitBtn.click();
+                    log('✓ Generated', 'success');
+                    results.push({ prompt, status: 'success' });
+
+                    const waitTime = randomDelay();
+                    log('⏳ Waiting ' + (waitTime/1000).toFixed(0) + 's...', 'info');
+                    await sleep(waitTime);
+
+                    await captureNewImages();
+
+                    currentIndex++;
+                    updateProgress();
+                    processQueue();
+                    return;
+
+                } catch (error) {
+                    attempts++;
+                    log('Attempt ' + attempts + ' failed: ' + error.message, 'error');
+                    if (attempts >= CONFIG.retryAttempts) {
+                        log('⏭️ Skipping', 'warning');
+                        results.push({ prompt, status: 'error', error: error.message });
+                        currentIndex++;
+                        updateProgress();
+                        processQueue();
+                        return;
+                    }
+                    await sleep(3000);
+                }
+            }
+        }
+
+        function updateImageCount() {
+            const countEl = document.getElementById('whisk-img-count');
+            if (countEl) countEl.textContent = generatedImages.length;
+        }
+
+        async function captureNewImages() {
+            const imageSelectors = [
+                'img[src*="blob:"]',
+                'img[src*="generated"]',
+                'img[src*="lh3.googleusercontent"]',
+                'img[src*="data:image"]',
+                '.generated-image img',
+                '[class*="result"] img',
+                '[class*="output"] img'
+            ];
+
+            for (const selector of imageSelectors) {
+                const images = document.querySelectorAll(selector);
+                images.forEach(img => {
+                    if (img.src && !generatedImages.includes(img.src) && img.naturalWidth > 100) {
+                        generatedImages.push(img.src);
+                        log('📸 Captured image #' + generatedImages.length, 'success');
+                    }
+                });
+            }
+            updateImageCount();
+        }
+
+        async function downloadAllImages() {
+            if (generatedImages.length === 0) {
+                await captureNewImages();
+                if (generatedImages.length === 0) {
+                    alert('No images to download. Generate some images first!');
+                    return;
+                }
+            }
+
+            log('⬇️ Downloading ' + generatedImages.length + ' images...', 'info');
+
+            for (let i = 0; i < generatedImages.length; i++) {
+                try {
+                    const imgSrc = generatedImages[i];
+                    const response = await fetch(imgSrc);
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'whisk-image-' + (i + 1) + '-' + Date.now() + '.png';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+
+                    log('Downloaded image ' + (i + 1) + '/' + generatedImages.length, 'success');
+                    await sleep(500);
+                } catch (err) {
+                    log('Failed to download image ' + (i + 1) + ': ' + err.message, 'error');
+                }
+            }
+
+            log('✅ Download complete!', 'success');
+        }
+
+        function exportResults() {
+            if (results.length === 0) { alert('No results'); return; }
+            const csv = 'Prompt,Status,Error\n' + results.map(r => '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"').join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'whisk-results-' + Date.now() + '.csv';
+            a.click();
+        }
+
+        setTimeout(createUI, 2000);
+    }
+
+    // Initialize
+    setTimeout(() => {
+        loadScriptFromServer();
+    }, 1000);
+
+})();

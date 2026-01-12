@@ -1,7 +1,7 @@
 {
-  "name": "whisk-license-server",
+  "name": "whisk-bulk-prompter",
   "version": "1.0.0",
-  "description": "License validation server for Whisk Bulk Prompter",
+  "description": "Open source bulk prompting tool for Whisk AI",
   "type": "module",
   "scripts": {
     "dev": "vercel dev",
@@ -12,8 +12,5 @@
   },
   "engines": {
     "node": ">=18.0.0"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.90.1"
   }
 }

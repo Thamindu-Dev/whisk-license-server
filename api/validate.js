@@ -1,14 +1,5 @@
-// api/validate.js
-import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
-
-// Supabase client
-const supabaseUrl = process.env.SUPABASE_URL || 'https://xynqpjlwrzwijmesywjp.supabase.co';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
-
-const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-    auth: { autoRefreshToken: false, persistSession: false }
-});
+// api/validate.js - Open Source Version
+// No license validation required - serves the script directly
 
 // Simple in-memory rate limiting (resets on cold starts, but good enough for Vercel free tier)
 const rateLimitMap = new Map();
@@ -18,54 +9,35 @@ const RATE_LIMIT_MAX = 10; // Max 10 requests per minute per IP
 function checkRateLimit(ip) {
     const now = Date.now();
     const record = rateLimitMap.get(ip);
-    
+
     if (!record || now - record.timestamp > RATE_LIMIT_WINDOW) {
         rateLimitMap.set(ip, { count: 1, timestamp: now });
         return true;
     }
-    
+
     if (record.count >= RATE_LIMIT_MAX) {
         return false;
     }
-    
+
     record.count++;
     return true;
 }
 
-// Generate device fingerprint hash
-function hashDeviceFingerprint(fingerprint) {
-    return crypto.createHash('sha256').update(fingerprint).digest('hex');
-}
-
-// AES Encryption
-function encryptScript(code) {
-    const algorithm = 'aes-256-cbc';
-    const key = crypto.scryptSync(process.env.ENCRYPTION_SECRET || 'default-secret-key-change-me', 'salt', 32);
-    const iv = crypto.randomBytes(16);
-    
-    const cipher = crypto.createCipheriv(algorithm, key, iv);
-    let encrypted = cipher.update(code, 'utf8', 'hex');
-    encrypted += cipher.final('hex');
-    
-    return {
-        iv: iv.toString('hex'),
-        encryptedData: encrypted
-    };
-}
-
-// Return different script versions based on tier
-function getScriptCode(tier) {
-    if (tier === 'pro') {
-        return `
-// WHISK BULK PROMPTER PRO
+// Return the open source script code - no tiers, no restrictions
+function getScriptCode() {
+    return `
+// WHISK BULK PROMPTER - Open Source Version
+// No license required, no limitations
 (function() {
     'use strict';
-    const CONFIG = {
-        tier: 'pro',
-        maxPrompts: 1000,
+
+    // Default configuration - can be overridden by user
+    const DEFAULTS = {
         minDelay: 25000,
         maxDelay: 35000,
         retryAttempts: 3,
+        autoScroll: false,
+        autoStart: false,
         inputSelectors: [
             "textarea[placeholder*='Describe']",
             "textarea[placeholder*='describe']",
@@ -83,18 +55,83 @@ function getScriptCode(tier) {
             "button.submit-button"
         ]
     };
-    
-    let prompts = [], currentIndex = 0, isRunning = false, results = [];
-    let logPanel, progressBar;
-    let generatedImages = []; // Track all generated images for download
 
-    // Utility
+    // Presets for different use cases
+    const PRESETS = {
+        conservative: {
+            name: 'Conservative',
+            description: 'Slower but safer (40-60s delay)',
+            minDelay: 40000,
+            maxDelay: 60000,
+            retryAttempts: 5
+        },
+        balanced: {
+            name: 'Balanced',
+            description: 'Default settings (25-35s delay)',
+            minDelay: 25000,
+            maxDelay: 35000,
+            retryAttempts: 3
+        },
+        aggressive: {
+            name: 'Aggressive',
+            description: 'Faster but may trigger limits (15-25s delay)',
+            minDelay: 15000,
+            maxDelay: 25000,
+            retryAttempts: 2
+        },
+        testing: {
+            name: 'Testing',
+            description: 'For testing only (5-10s delay)',
+            minDelay: 5000,
+            maxDelay: 10000,
+            retryAttempts: 1
+        }
+    };
+
+    // Load user config from localStorage
+    let config = { ...DEFAULTS };
+    try {
+        const saved = localStorage.getItem('whisk_config');
+        if (saved) {
+            config = { ...DEFAULTS, ...JSON.parse(saved) };
+        }
+    } catch (e) {
+        console.warn('[Whisk] Failed to load config:', e);
+    }
+
+    // Runtime state
+    let prompts = [], currentIndex = 0, isRunning = false, results = [];
+    let logPanel, progressBar, configPanel;
+    let generatedImages = [];
+    let stats = {
+        totalRun: 0,
+        totalSuccess: 0,
+        totalFailed: 0,
+        totalImages: 0,
+        sessionStart: Date.now()
+    };
+
+    // Load stats from localStorage
+    try {
+        const savedStats = localStorage.getItem('whisk_stats');
+        if (savedStats) {
+            stats = { ...stats, ...JSON.parse(savedStats) };
+        }
+    } catch (e) {}
+
+    // Save stats
+    function saveStats() {
+        try {
+            localStorage.setItem('whisk_stats', JSON.stringify(stats));
+        } catch (e) {}
+    }
+
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
+    const randomDelay = () => Math.floor(Math.random() * (config.maxDelay - config.minDelay + 1)) + config.minDelay;
 
     function log(msg, type = 'info') {
         const colors = { info: '#2196F3', success: '#4CAF50', error: '#F44336', warning: '#FF9800' };
-        console.log('[Whisk PRO] ' + msg);
+        console.log('[Whisk] ' + msg);
         if (logPanel) {
             const entry = document.createElement('div');
             entry.style.color = colors[type] || '#fff';
@@ -108,16 +145,31 @@ function getScriptCode(tier) {
         if (progressBar && prompts.length > 0) {
             const percent = ((currentIndex / prompts.length) * 100).toFixed(1);
             progressBar.style.width = percent + '%';
-            document.getElementById('whisk-status').textContent = currentIndex + '/' + prompts.length + ' (' + percent + '%)';
+            const statusEl = document.getElementById('whisk-status');
+            if (statusEl) {
+                statusEl.textContent = currentIndex + '/' + prompts.length + ' (' + percent + '%)';
+            }
+        }
+        updateStats();
+    }
+
+    function updateStats() {
+        const successCount = results.filter(r => r.status === 'success').length;
+        const failCount = results.filter(r => r.status === 'error').length;
+        const statsEl = document.getElementById('whisk-stats');
+        if (statsEl) {
+            statsEl.innerHTML = 'Session: ' + successCount + ' success, ' + failCount + ' failed | Total: ' + stats.totalSuccess + ' success, ' + stats.totalFailed + ' failed | Images: ' + generatedImages.length;
         }
     }
 
-    // Find element with fallback to text search
     function findElement(selectors, searchText = null) {
         for (let selector of selectors) {
             try {
                 const elem = document.querySelector(selector);
-                if (elem) { log('Found: ' + selector, 'success'); return elem; }
+                if (elem) {
+                    log('Found element: ' + selector, 'success');
+                    return elem;
+                }
             } catch (e) { continue; }
         }
         if (searchText) {
@@ -133,8 +185,10 @@ function getScriptCode(tier) {
         return null;
     }
 
-    // React-compatible input setter
     function setReactValue(element, value) {
+        if (!element) {
+            throw new Error('Element is null or undefined');
+        }
         let prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
         const nativeSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
         if (nativeSetter) nativeSetter.call(element, value);
@@ -144,6 +198,47 @@ function getScriptCode(tier) {
         });
     }
 
+    function createConfigPanel() {
+        const panel = document.createElement('div');
+        panel.id = 'whisk-config-panel';
+        panel.style.cssText = 'position:fixed;top:10px;left:10px;width:320px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;display:none;';
+
+        let presetOptions = Object.entries(PRESETS).map(([key, preset]) =>
+            '<option value="' + key + '">' + preset.name + ' - ' + preset.description + '</option>'
+        ).join('');
+
+        panel.innerHTML = \`
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+                <h3 style="margin:0;color:#00d9ff;">⚙️ Settings</h3>
+                <button id="whisk-close-config" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;">✕</button>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Preset:</label>
+                <select id="whisk-preset" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;">
+                    \${presetOptions}
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Min Delay (ms):</label>
+                <input type="number" id="whisk-min-delay" value="\${config.minDelay}" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;">
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Max Delay (ms):</label>
+                <input type="number" id="whisk-max-delay" value="\${config.maxDelay}" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;">
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:5px;color:#888;font-size:12px;">Retry Attempts:</label>
+                <input type="number" id="whisk-retry" value="\${config.retryAttempts}" min="1" max="10" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;">
+            </div>
+            <div style="display:flex;gap:10px;">
+                <button id="whisk-save-config" style="flex:1;padding:10px;background:linear-gradient(135deg,#00d9ff,#00ff88);border:none;border-radius:8px;color:#000;font-weight:bold;cursor:pointer;">Save</button>
+                <button id="whisk-reset-stats" style="flex:1;padding:10px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">Reset Stats</button>
+            </div>
+        \`;
+
+        return panel;
+    }
+
     function createUI() {
         const existing = document.getElementById('whisk-bulk-panel');
         if (existing) existing.remove();
@@ -151,17 +246,20 @@ function getScriptCode(tier) {
         const panel = document.createElement('div');
         panel.id = 'whisk-bulk-panel';
         panel.innerHTML = \`
-            <div style="position:fixed;top:10px;right:10px;width:400px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
+            <div style="position:fixed;top:10px;right:10px;width:420px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter</h3>
-                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">PRO</span>
+                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">Open Source</span>
                     </div>
-                    <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;">✕</button>
+                    <div style="display:flex;gap:5px;">
+                        <button id="whisk-settings-btn" style="background:none;border:none;color:#00d9ff;font-size:18px;cursor:pointer;" title="Settings">⚙️</button>
+                        <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;">✕</button>
+                    </div>
                 </div>
-                <div style="background:#16213e;padding:8px 12px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
-                    <span style="color:#888;font-size:12px;">Monthly Limit:</span>
-                    <span style="color:#00ff88;font-weight:bold;font-size:14px;">♾️ UNLIMITED</span>
+                <div style="background:#16213e;padding:10px;border-radius:8px;margin-bottom:10px;font-size:12px;">
+                    <div style="color:#888;margin-bottom:5px;">Current Config: <span style="color:#00d9ff;">\${config.minDelay/1000}s-\${config.maxDelay/1000}s delay, \${config.retryAttempts} retries</span></div>
+                    <div id="whisk-stats" style="color:#888;">Session: 0 success, 0 failed | Total: \${stats.totalSuccess} success, \${stats.totalFailed} failed</div>
                 </div>
                 <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
                 <div style="margin:10px 0;">
@@ -169,7 +267,9 @@ function getScriptCode(tier) {
                     <input type="file" id="whisk-csv" accept=".csv,.txt" style="width:100%;padding:8px;background:#16213e;border:1px solid #0f3460;border-radius:8px;color:#fff;box-sizing:border-box;">
                 </div>
                 <div id="whisk-progress" style="margin:15px 0;">
-                    <div style="background:#16213e;border-radius:8px;overflow:hidden;height:20px;"><div id="whisk-progress-bar" style="height:100%;background:linear-gradient(90deg,#00d9ff,#00ff88);width:0%;transition:width 0.3s;"></div></div>
+                    <div style="background:#16213e;border-radius:8px;overflow:hidden;height:20px;">
+                        <div id="whisk-progress-bar" style="height:100%;background:linear-gradient(90deg,#00d9ff,#00ff88);width:0%;transition:width 0.3s;"></div>
+                    </div>
                     <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:12px;">0/0 (0%)</div>
                 </div>
                 <div style="display:flex;gap:10px;">
@@ -182,28 +282,84 @@ function getScriptCode(tier) {
                 <div id="whisk-log" style="margin-top:15px;max-height:120px;overflow-y:auto;font-size:11px;background:#000;padding:8px;border-radius:6px;"></div>
             </div>
         \`;
+
+        // Config panel
+        configPanel = createConfigPanel();
+
         document.body.appendChild(panel);
-        
+        document.body.appendChild(configPanel);
+
         logPanel = document.getElementById('whisk-log');
         progressBar = document.getElementById('whisk-progress-bar');
-        
+
+        // Event listeners
         document.getElementById('whisk-start').addEventListener('click', startProcess);
         document.getElementById('whisk-stop').addEventListener('click', stopProcess);
-        document.getElementById('whisk-clear').addEventListener('click', () => {
-            document.getElementById('whisk-prompts').value = '';
-            logPanel.innerHTML = '';
-            results = []; currentIndex = 0;
-            generatedImages = [];
-            updateProgress();
-            updateImageCount();
-            log('Cleared', 'info');
-        });
+        document.getElementById('whisk-clear').addEventListener('click', clearAll);
         document.getElementById('whisk-export').addEventListener('click', exportResults);
         document.getElementById('whisk-download-all').addEventListener('click', downloadAllImages);
         document.getElementById('whisk-csv').addEventListener('change', handleCSV);
-        document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
-        
-        log('Whisk PRO Ready - Load CSV or enter prompts', 'success');
+        document.getElementById('whisk-close').addEventListener('click', () => {
+            panel.remove();
+            configPanel.remove();
+        });
+        document.getElementById('whisk-settings-btn').addEventListener('click', () => {
+            configPanel.style.display = configPanel.style.display === 'none' ? 'block' : 'none';
+        });
+
+        // Config panel listeners
+        document.getElementById('whisk-close-config').addEventListener('click', () => {
+            configPanel.style.display = 'none';
+        });
+        document.getElementById('whisk-preset').addEventListener('change', (e) => {
+            const preset = PRESETS[e.target.value];
+            if (preset) {
+                document.getElementById('whisk-min-delay').value = preset.minDelay;
+                document.getElementById('whisk-max-delay').value = preset.maxDelay;
+                document.getElementById('whisk-retry').value = preset.retryAttempts;
+            }
+        });
+        document.getElementById('whisk-save-config').addEventListener('click', () => {
+            config.minDelay = parseInt(document.getElementById('whisk-min-delay').value) || DEFAULTS.minDelay;
+            config.maxDelay = parseInt(document.getElementById('whisk-max-delay').value) || DEFAULTS.maxDelay;
+            config.retryAttempts = parseInt(document.getElementById('whisk-retry').value) || DEFAULTS.retryAttempts;
+            localStorage.setItem('whisk_config', JSON.stringify(config));
+            log('Settings saved!', 'success');
+            configPanel.style.display = 'none';
+            // Update display
+            const configDisplay = panel.querySelector('.background\\\\:#16213e .color\\\\:#888');
+            if (configDisplay) {
+                configDisplay.innerHTML = 'Current Config: <span style="color:#00d9ff;">' + (config.minDelay/1000) + 's-' + (config.maxDelay/1000) + 's delay, ' + config.retryAttempts + ' retries</span>';
+            }
+        });
+        document.getElementById('whisk-reset-stats').addEventListener('click', () => {
+            if (confirm('Reset all statistics?')) {
+                stats = {
+                    totalRun: 0,
+                    totalSuccess: 0,
+                    totalFailed: 0,
+                    totalImages: 0,
+                    sessionStart: Date.now()
+                };
+                saveStats();
+                updateStats();
+                log('Statistics reset!', 'success');
+            }
+        });
+
+        updateStats();
+        log('Whisk Bulk Prompter Ready - Open Source Version v6.0', 'success');
+    }
+
+    function clearAll() {
+        document.getElementById('whisk-prompts').value = '';
+        if (logPanel) logPanel.innerHTML = '';
+        results = [];
+        currentIndex = 0;
+        generatedImages = [];
+        updateProgress();
+        updateImageCount();
+        log('Cleared', 'info');
     }
 
     function handleCSV(e) {
@@ -222,27 +378,52 @@ function getScriptCode(tier) {
 
     async function startProcess() {
         prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim());
-        if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
-        if (prompts.length > CONFIG.maxPrompts) { alert('Max ' + CONFIG.maxPrompts + ' prompts'); return; }
-        
-        isRunning = true; results = []; currentIndex = 0;
-        document.getElementById('whisk-start').style.display = 'none';
-        document.getElementById('whisk-stop').style.display = 'block';
-        
+        if (prompts.length === 0) {
+            alert('Please enter at least one prompt');
+            return;
+        }
+
+        // Check if page is ready
+        if (!document.querySelector('textarea') && !document.querySelector('input[type="text"]')) {
+            alert('Could not find input fields. Make sure you are on the correct page (labs.google/fx/tools/whisk)');
+            return;
+        }
+
+        isRunning = true;
+        results = [];
+        currentIndex = 0;
+
+        const startBtn = document.getElementById('whisk-start');
+        const stopBtn = document.getElementById('whisk-stop');
+        if (startBtn) startBtn.style.display = 'none';
+        if (stopBtn) stopBtn.style.display = 'block';
+
+        stats.totalRun += prompts.length;
+        saveStats();
+
         await processQueue();
     }
 
     function stopProcess() {
         isRunning = false;
-        document.getElementById('whisk-start').style.display = 'block';
-        document.getElementById('whisk-stop').style.display = 'none';
-        log('Stopped', 'warning');
+        const startBtn = document.getElementById('whisk-start');
+        const stopBtn = document.getElementById('whisk-stop');
+        if (startBtn) startBtn.style.display = 'block';
+        if (stopBtn) stopBtn.style.display = 'none';
+        log('Stopped by user', 'warning');
     }
 
     async function processQueue() {
         if (!isRunning || currentIndex >= prompts.length) {
             if (currentIndex >= prompts.length) {
-                log('✅ All done! ' + results.filter(r => r.status === 'success').length + '/' + results.length + ' successful', 'success');
+                const successCount = results.filter(r => r.status === 'success').length;
+                const failCount = results.filter(r => r.status === 'error').length;
+
+                stats.totalSuccess += successCount;
+                stats.totalFailed += failCount;
+                saveStats();
+
+                log('✅ All done! ' + successCount + '/' + results.length + ' successful', 'success');
             }
             stopProcess();
             return;
@@ -253,47 +434,63 @@ function getScriptCode(tier) {
         updateProgress();
 
         let attempts = 0;
-        while (attempts < CONFIG.retryAttempts) {
+        while (attempts < config.retryAttempts) {
             try {
-                const inputField = findElement(CONFIG.inputSelectors);
-                const submitBtn = findElement(CONFIG.buttonSelectors, true);
+                // Find input field with better error handling
+                const inputField = findElement(config.inputSelectors);
+                if (!inputField) {
+                    throw new Error('Input field not found - check if page is fully loaded');
+                }
 
-                if (!inputField) throw new Error('Input field not found');
-                if (!submitBtn) throw new Error('Submit button not found');
+                // Find submit button
+                const submitBtn = findElement(config.buttonSelectors, true);
+                if (!submitBtn) {
+                    throw new Error('Submit button not found - check if generation UI is visible');
+                }
 
+                // Set value with React compatibility
                 setReactValue(inputField, '');
                 await sleep(300);
                 setReactValue(inputField, prompt);
                 await sleep(1000);
 
+                // Click submit
                 submitBtn.click();
-                log('✓ Generated', 'success');
+                log('✓ Generation started', 'success');
                 results.push({ prompt, status: 'success' });
 
-                // Wait for image to generate and capture it
+                // Wait for generation
                 const waitTime = randomDelay();
                 log('⏳ Waiting ' + (waitTime/1000).toFixed(0) + 's...', 'info');
                 await sleep(waitTime);
-                
-                // Capture any new images after generation
+
+                // Try to capture images
                 await captureNewImages();
 
                 currentIndex++;
                 updateProgress();
-                processQueue();
+
+                // Process next
+                setTimeout(() => processQueue(), 100);
                 return;
 
             } catch (error) {
                 attempts++;
-                log('Attempt ' + attempts + ' failed: ' + error.message, 'error');
-                if (attempts >= CONFIG.retryAttempts) {
-                    log('⏭️ Skipping', 'warning');
-                    results.push({ prompt, status: 'error', error: error.message });
+                const errorMsg = error.message || 'Unknown error';
+                log('Attempt ' + attempts + ' failed: ' + errorMsg, 'error');
+
+                if (attempts >= config.retryAttempts) {
+                    log('⏭️ Skipping after ' + config.retryAttempts + ' attempts', 'warning');
+                    results.push({ prompt, status: 'error', error: errorMsg });
                     currentIndex++;
                     updateProgress();
-                    processQueue();
+
+                    // Continue with next
+                    setTimeout(() => processQueue(), 1000);
                     return;
                 }
+
+                // Wait before retry
                 await sleep(3000);
             }
         }
@@ -304,7 +501,6 @@ function getScriptCode(tier) {
         if (countEl) countEl.textContent = generatedImages.length;
     }
 
-    // Capture newly generated images after each prompt
     async function captureNewImages() {
         const imageSelectors = [
             'img[src*="blob:"]',
@@ -313,38 +509,63 @@ function getScriptCode(tier) {
             'img[src*="data:image"]',
             '.generated-image img',
             '[class*="result"] img',
-            '[class*="output"] img'
+            '[class*="output"] img',
+            '[class*="image"] img'
         ];
-        
+
+        let newCount = 0;
         for (const selector of imageSelectors) {
-            const images = document.querySelectorAll(selector);
-            images.forEach(img => {
-                if (img.src && !generatedImages.includes(img.src) && img.naturalWidth > 100) {
-                    generatedImages.push(img.src);
-                    log('📸 Captured image #' + generatedImages.length, 'success');
-                }
-            });
+            try {
+                const images = document.querySelectorAll(selector);
+                images.forEach(img => {
+                    if (img.src && !generatedImages.includes(img.src) && img.naturalWidth > 100) {
+                        generatedImages.push(img.src);
+                        newCount++;
+                    }
+                });
+            } catch (e) {
+                // Selector might be invalid, skip it
+            }
+        }
+
+        if (newCount > 0) {
+            log('📸 Captured ' + newCount + ' new image(s)', 'success');
         }
         updateImageCount();
     }
 
     async function downloadAllImages() {
+        // Try to capture any images we might have missed
+        await captureNewImages();
+
         if (generatedImages.length === 0) {
-            // Try to find images on page now
-            await captureNewImages();
-            if (generatedImages.length === 0) {
-                alert('No images to download. Generate some images first!');
-                return;
-            }
+            alert('No images to download. Generate some images first!');
+            return;
         }
-        
+
         log('⬇️ Downloading ' + generatedImages.length + ' images...', 'info');
-        
+
+        let downloaded = 0;
+        let failed = 0;
+
         for (let i = 0; i < generatedImages.length; i++) {
             try {
                 const imgSrc = generatedImages[i];
-                const response = await fetch(imgSrc);
-                const blob = await response.blob();
+
+                // Try fetch first
+                let blob;
+                try {
+                    const response = await fetch(imgSrc);
+                    blob = await response.blob();
+                } catch (e) {
+                    // Fallback: open in new tab
+                    log('Opening image ' + (i + 1) + ' in new tab', 'warning');
+                    window.open(imgSrc, '_blank');
+                    downloaded++;
+                    await sleep(500);
+                    continue;
+                }
+
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
@@ -353,347 +574,48 @@ function getScriptCode(tier) {
                 a.click();
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                
-                log('Downloaded image ' + (i + 1) + '/' + generatedImages.length, 'success');
-                await sleep(500); // Small delay between downloads
+
+                downloaded++;
+                log('Downloaded ' + (i + 1) + '/' + generatedImages.length, 'success');
+                await sleep(500);
             } catch (err) {
+                failed++;
                 log('Failed to download image ' + (i + 1) + ': ' + err.message, 'error');
             }
         }
-        
-        log('✅ Download complete!', 'success');
+
+        log('✅ Download complete! ' + downloaded + ' success, ' + failed + ' failed', 'success');
     }
 
     function exportResults() {
-        if (results.length === 0) { alert('No results'); return; }
-        const csv = 'Prompt,Status,Error\\n' + results.map(r => '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"').join('\\n');
+        if (results.length === 0) {
+            alert('No results to export');
+            return;
+        }
+
+        const csv = 'Prompt,Status,Error\\n' + results.map(r =>
+            '"' + r.prompt.replace(/"/g, '""') + '","' + r.status + '","' + (r.error || '') + '"'
+        ).join('\\n');
+
         const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        a.href = url;
         a.download = 'whisk-results-' + Date.now() + '.csv';
         a.click();
+        URL.revokeObjectURL(url);
+
+        log('Results exported to CSV', 'success');
     }
 
     // Initialize after page load
-    setTimeout(createUI, 2000);
-})();
-        `;
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(createUI, 2000));
     } else {
-        return `
-// WHISK BULK PROMPTER FREE
-(function() {
-    'use strict';
-    const CONFIG = {
-        tier: 'free',
-        monthlyLimit: 10,
-        minDelay: 30000,
-        maxDelay: 40000,
-        retryAttempts: 3,
-        apiUrl: 'https://whisk-license-server-v458.vercel.app/api/usage',
-        inputSelectors: [
-            "textarea[placeholder*='Describe']",
-            "textarea[placeholder*='describe']",
-            "textarea[aria-label*='prompt']",
-            "textarea",
-            "input[type='text']"
-        ],
-        buttonSelectors: [
-            "button[aria-label*='Generate']",
-            "button[aria-label*='generate']",
-            "button[type='submit']"
-        ]
-    };
-    
-    let prompts = [], currentIndex = 0, isRunning = false;
-    let remainingCount = CONFIG.monthlyLimit;
-    let deviceFingerprint = '';
-
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const randomDelay = () => Math.floor(Math.random() * (CONFIG.maxDelay - CONFIG.minDelay + 1)) + CONFIG.minDelay;
-
-    // Generate device fingerprint
-    function generateFingerprint() {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        ctx.textBaseline = 'top';
-        ctx.font = '14px Arial';
-        ctx.fillText('fingerprint', 2, 2);
-        const canvasData = canvas.toDataURL();
-        const navigatorData = navigator.userAgent + navigator.language + screen.width + screen.height;
-        let hash = 0;
-        const str = canvasData + navigatorData;
-        for (let i = 0; i < str.length; i++) {
-            const char = str.charCodeAt(i);
-            hash = ((hash << 5) - hash) + char;
-            hash = hash & hash;
-        }
-        return 'FREE_' + Math.abs(hash).toString(16);
+        setTimeout(createUI, 2000);
     }
-
-    // Server-side usage tracking
-    async function getUsageFromServer() {
-        try {
-            const response = await fetch(CONFIG.apiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'get', deviceFingerprint, tier: 'free' })
-            });
-            const data = await response.json();
-            if (data.success) {
-                remainingCount = data.remaining;
-                return data;
-            }
-        } catch (e) {
-            console.error('Failed to get usage:', e);
-        }
-        return { remaining: remainingCount, used: 0, limit: CONFIG.monthlyLimit };
-    }
-
-    async function incrementUsageOnServer() {
-        try {
-            const response = await fetch(CONFIG.apiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'increment', deviceFingerprint, tier: 'free' })
-            });
-            const data = await response.json();
-            if (data.success) {
-                remainingCount = data.remaining;
-                updateRemainingDisplay();
-            }
-            return data;
-        } catch (e) {
-            console.error('Failed to increment usage:', e);
-            return { success: false };
-        }
-    }
-
-    function findElement(selectors, searchText = null) {
-        for (let selector of selectors) {
-            try {
-                const elem = document.querySelector(selector);
-                if (elem) return elem;
-            } catch (e) { continue; }
-        }
-        if (searchText) {
-            const buttons = document.querySelectorAll('button');
-            for (let btn of buttons) {
-                const text = btn.textContent.toLowerCase().trim();
-                if (text.includes('generate') || text.includes('create')) return btn;
-            }
-        }
-        return null;
-    }
-
-    function setReactValue(element, value) {
-        let prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-        const nativeSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-        if (nativeSetter) nativeSetter.call(element, value);
-        else element.value = value;
-        ['input', 'change', 'keydown', 'keyup', 'blur'].forEach(evt => {
-            element.dispatchEvent(new Event(evt, { bubbles: true }));
-        });
-    }
-
-    async function createUI() {
-        // Generate fingerprint first
-        deviceFingerprint = generateFingerprint();
-        
-        // Get usage from server
-        const usage = await getUsageFromServer();
-        remainingCount = usage.remaining;
-
-        const existing = document.getElementById('whisk-bulk-panel');
-        if (existing) existing.remove();
-
-        const panel = document.createElement('div');
-        panel.id = 'whisk-bulk-panel';
-        panel.innerHTML = \`
-            <div style="position:fixed;top:10px;right:10px;width:380px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;max-height:90vh;overflow-y:auto;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        <h3 style="margin:0;color:#888;">⚡ Whisk Bulk Prompter</h3>
-                        <span style="background:#444;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">FREE</span>
-                    </div>
-                    <button id="whisk-close" style="background:none;border:none;color:#888;font-size:20px;cursor:pointer;">✕</button>
-                </div>
-                <div style="background:#16213e;padding:10px;border-radius:8px;margin-bottom:10px;text-align:center;">
-                    <span style="color:#888;font-size:12px;">Weekly Limit: </span>
-                    <span id="whisk-remaining" style="color:#00d9ff;font-weight:bold;font-size:14px;">\${remainingCount}</span>
-                    <span style="color:#888;font-size:12px;"> / 5 prompts remaining</span>
-                </div>
-                <textarea id="whisk-prompts" placeholder="Enter prompts..." style="width:100%;height:100px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:none;box-sizing:border-box;"></textarea>
-                <div id="whisk-progress" style="margin:10px 0;">
-                    <div style="background:#16213e;border-radius:8px;overflow:hidden;height:16px;"><div id="whisk-progress-bar" style="height:100%;background:#666;width:0%;transition:width 0.3s;"></div></div>
-                    <div id="whisk-status" style="text-align:center;margin-top:5px;color:#888;font-size:11px;">0/0</div>
-                </div>
-                <div style="display:flex;gap:10px;margin-bottom:15px;">
-                    <button id="whisk-start" style="flex:1;padding:12px;background:#444;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;">▶ Start</button>
-                    <button id="whisk-stop" style="flex:1;padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;font-weight:bold;cursor:pointer;display:none;">⏹ Stop</button>
-                    <button id="whisk-clear" style="padding:12px;background:#e94560;border:none;border-radius:8px;color:#fff;cursor:pointer;">🗑</button>
-                </div>
-                
-                <!-- PRO Upgrade Section -->
-                <div style="background:linear-gradient(135deg,#0f3460,#16213e);border:1px solid #e94560;border-radius:10px;padding:15px;margin-top:10px;">
-                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-                        <span style="font-size:20px;">🚀</span>
-                        <h4 style="margin:0;color:#e94560;font-size:14px;">Upgrade to PRO</h4>
-                    </div>
-                    <div style="font-size:12px;color:#aaa;margin-bottom:12px;">
-                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-                            <span style="color:#4ade80;">✓</span> <span>Unlimited Image Generation</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-                            <span style="color:#4ade80;">✓</span> <span>Download All Images (Bulk)</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-                            <span style="color:#4ade80;">✓</span> <span>CSV Import Support</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-                            <span style="color:#4ade80;">✓</span> <span>Activity Log Panel</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            <span style="color:#4ade80;">✓</span> <span>Priority Support</span>
-                        </div>
-                    </div>
-                    <div style="display:flex;gap:8px;">
-                        <div style="flex:1;background:#1a1a2e;border-radius:8px;padding:10px;text-align:center;border:1px solid #333;">
-                            <div style="color:#888;font-size:10px;margin-bottom:4px;">MONTHLY</div>
-                            <div style="color:#00d9ff;font-weight:bold;font-size:16px;">Rs. 500</div>
-                            <div style="color:#666;font-size:9px;">/month</div>
-                        </div>
-                        <div style="flex:1;background:#1a1a2e;border-radius:8px;padding:10px;text-align:center;border:1px solid #e94560;position:relative;">
-                            <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);background:#e94560;color:#fff;font-size:8px;padding:2px 6px;border-radius:4px;">BEST VALUE</div>
-                            <div style="color:#888;font-size:10px;margin-bottom:4px;">YEARLY</div>
-                            <div style="color:#00d9ff;font-weight:bold;font-size:16px;">Rs. 2,500</div>
-                            <div style="color:#4ade80;font-size:9px;">Save Rs. 3,500!</div>
-                        </div>
-                    </div>
-                    <a href="mailto:tharu20060116@gmail.com?subject=Whisk%20PRO%20Upgrade&body=Hi!%20I%20want%20to%20upgrade%20to%20Whisk%20Bulk%20Prompter%20PRO.%0A%0AMy%20preferred%20plan:%20[Monthly/Yearly]" target="_blank" style="display:block;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;text-align:center;padding:12px;border-radius:8px;margin-top:12px;text-decoration:none;font-weight:bold;font-size:13px;">
-                        ✉️ Email to Upgrade
-                    </a>
-                    <div style="text-align:center;margin-top:8px;color:#666;font-size:10px;">tharu20060116@gmail.com</div>
-                </div>
-            </div>
-        \`;
-        document.body.appendChild(panel);
-        
-        updateRemainingDisplay();
-        
-        document.getElementById('whisk-start').addEventListener('click', startProcess);
-        document.getElementById('whisk-stop').addEventListener('click', stopProcess);
-        document.getElementById('whisk-clear').addEventListener('click', () => {
-            document.getElementById('whisk-prompts').value = '';
-            currentIndex = 0;
-            updateProgress();
-        });
-        document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
-        
-        console.log('Whisk FREE Ready - ' + remainingCount + ' prompts remaining this week');
-    }
-
-    function updateRemainingDisplay() {
-        const el = document.getElementById('whisk-remaining');
-        if (el) {
-            el.textContent = remainingCount;
-            el.style.color = remainingCount > 3 ? '#00d9ff' : (remainingCount > 0 ? '#FF9800' : '#F44336');
-        }
-    }
-
-    function updateProgress() {
-        const pct = prompts.length > 0 ? ((currentIndex / prompts.length) * 100).toFixed(0) : 0;
-        document.getElementById('whisk-progress-bar').style.width = pct + '%';
-        document.getElementById('whisk-status').textContent = currentIndex + '/' + prompts.length;
-    }
-
-    async function startProcess() {
-        // Re-check from server before starting
-        const usage = await getUsageFromServer();
-        remainingCount = usage.remaining;
-        updateRemainingDisplay();
-        
-        if (remainingCount <= 0) {
-            alert('Weekly limit reached! You have used all 5 free prompts this week.\\n\\nUpgrade to PRO for unlimited bulk generation!');
-            return;
-        }
-        
-        prompts = document.getElementById('whisk-prompts').value.split('\\n').filter(p => p.trim());
-        if (prompts.length === 0) { alert('Enter at least one prompt'); return; }
-        
-        // Limit prompts to remaining quota
-        if (prompts.length > remainingCount) {
-            prompts = prompts.slice(0, remainingCount);
-            alert('You can only run ' + remainingCount + ' more prompts this week. Processing ' + remainingCount + ' prompts.');
-        }
-        
-        isRunning = true; currentIndex = 0;
-        document.getElementById('whisk-start').style.display = 'none';
-        document.getElementById('whisk-stop').style.display = 'block';
-        
-        await processQueue();
-    }
-
-    function stopProcess() {
-        isRunning = false;
-        document.getElementById('whisk-start').style.display = 'block';
-        document.getElementById('whisk-stop').style.display = 'none';
-    }
-
-    async function processQueue() {
-        if (!isRunning || currentIndex >= prompts.length) {
-            stopProcess();
-            return;
-        }
-
-        // Check remaining before each generation
-        if (remainingCount <= 0) {
-            alert('Weekly limit reached!');
-            stopProcess();
-            return;
-        }
-
-        const prompt = prompts[currentIndex];
-        console.log('Processing [' + (currentIndex + 1) + '/' + prompts.length + ']:', prompt);
-        updateProgress();
-
-        try {
-            const inputField = findElement(CONFIG.inputSelectors);
-            const submitBtn = findElement(CONFIG.buttonSelectors, true);
-
-            if (!inputField) throw new Error('Input not found');
-            if (!submitBtn) throw new Error('Button not found');
-
-            setReactValue(inputField, '');
-            await sleep(300);
-            setReactValue(inputField, prompt);
-            await sleep(1000);
-
-            submitBtn.click();
-            console.log('Generated');
-            
-            // Increment usage on server
-            await incrementUsageOnServer();
-
-            const waitTime = randomDelay();
-            console.log('Waiting ' + (waitTime/1000).toFixed(0) + 's... (' + remainingCount + ' remaining this month)');
-            await sleep(waitTime);
-
-            currentIndex++;
-            updateProgress();
-            processQueue();
-
-        } catch (error) {
-            console.error('Error:', error.message);
-            currentIndex++;
-            updateProgress();
-            processQueue();
-        }
-    }
-
-    setTimeout(createUI, 2000);
 })();
-        `;
-    }
+    `;
 }
 
 export default async function handler(req, res) {
@@ -701,7 +623,7 @@ export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    
+
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
     }
@@ -713,155 +635,20 @@ export default async function handler(req, res) {
     // Rate limiting check
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0] || req.headers['x-real-ip'] || 'unknown';
     if (!checkRateLimit(clientIp)) {
-        return res.status(429).json({ 
-            valid: false, 
-            error: 'Too many requests. Please wait a moment and try again.' 
+        return res.status(429).json({
+            error: 'Too many requests. Please wait a moment and try again.'
         });
     }
 
     try {
-        const { licenseKey, deviceFingerprint } = req.body;
-        const ipAddress = clientIp;
-        const userAgent = req.headers['user-agent'] || 'unknown';
-
-        // Validate input
-        if (!licenseKey || !deviceFingerprint) {
-            return res.status(400).json({ valid: false, error: 'Missing license key or device fingerprint' });
-        }
-
-        // Check service status
-        const { data: serviceSettings } = await supabase.from('service_settings').select('*').single();
-
-        if (serviceSettings && !serviceSettings.enabled) {
-            return res.status(503).json({ valid: false, error: 'Service is currently disabled' });
-        }
-
-        if (serviceSettings && serviceSettings.maintenance_mode) {
-            return res.status(503).json({ valid: false, error: serviceSettings.maintenance_message || 'Service under maintenance' });
-        }
-
-        // Get license from database
-        const { data: license, error: licenseError } = await supabase
-            .from('licenses')
-            .select('*')
-            .eq('license_key', licenseKey)
-            .single();
-        
-        const deviceHash = hashDeviceFingerprint(deviceFingerprint);
-
-        if (licenseError || !license) {
-            await supabase.from('validation_logs').insert({
-                license_key: licenseKey,
-                device_fingerprint_hash: deviceHash,
-                status: 'invalid_key',
-                ip_address: ipAddress,
-                user_agent: userAgent
-            });
-            return res.status(401).json({ valid: false, error: 'Invalid license key' });
-        }
-
-        // Check license status
-        if (license.status === 'suspended') {
-            await supabase.from('validation_logs').insert({
-                license_id: license.id,
-                license_key: licenseKey,
-                device_fingerprint_hash: deviceHash,
-                status: 'suspended',
-                ip_address: ipAddress,
-                user_agent: userAgent
-            });
-            return res.status(403).json({ valid: false, error: 'License has been suspended' });
-        }
-
-        if (license.status === 'revoked') {
-            return res.status(403).json({ valid: false, error: 'License has been revoked' });
-        }
-
-        // Check expiration
-        const now = new Date();
-        const expiryDate = new Date(license.expires_at);
-        
-        if (now > expiryDate) {
-            await supabase.from('validation_logs').insert({
-                license_id: license.id,
-                license_key: licenseKey,
-                device_fingerprint_hash: deviceHash,
-                status: 'expired',
-                ip_address: ipAddress,
-                user_agent: userAgent
-            });
-            return res.status(401).json({ valid: false, error: 'License expired' });
-        }
-
-        // Get current activations
-        const { data: activations } = await supabase
-            .from('activations')
-            .select('*')
-            .eq('license_id', license.id)
-            .eq('is_active', true);
-
-        const currentActivations = activations || [];
-        const existingActivation = currentActivations.find(a => a.device_fingerprint_hash === deviceHash);
-
-        // Check activation limit
-        if (!existingActivation && currentActivations.length >= license.max_activations) {
-            await supabase.from('validation_logs').insert({
-                license_id: license.id,
-                license_key: licenseKey,
-                device_fingerprint_hash: deviceHash,
-                status: 'max_activations',
-                ip_address: ipAddress,
-                user_agent: userAgent
-            });
-            return res.status(403).json({ 
-                valid: false, 
-                error: 'Maximum activation limit reached',
-                activationsUsed: currentActivations.length,
-                maxActivations: license.max_activations
-            });
-        }
-
-        // Add or update activation
-        await supabase.from('activations').upsert({
-            license_id: license.id,
-            device_fingerprint_hash: deviceHash,
-            device_info: { ip: ipAddress, userAgent: userAgent },
-            last_validated_at: new Date().toISOString(),
-            is_active: true
-        }, { onConflict: 'license_id,device_fingerprint_hash' });
-
-        // Log successful validation
-        await supabase.from('validation_logs').insert({
-            license_id: license.id,
-            license_key: licenseKey,
-            device_fingerprint_hash: deviceHash,
-            status: 'success',
-            ip_address: ipAddress,
-            user_agent: userAgent
-        });
-
-        // Generate response payload
-        const payload = {
-            tier: license.tier,
-            features: license.tier === 'pro' 
-                ? ['csv_import', 'bulk_process', 'auto_download', 'priority_support', 'export_results']
-                : ['bulk_process'],
-            expiresAt: license.expires_at,
-            maxPrompts: license.tier === 'pro' ? 1000 : 10
-        };
-
-        // Encrypt the script code
-        const encryptedCode = encryptScript(getScriptCode(license.tier));
-
+        // Return the open source script code directly - no validation needed
         return res.status(200).json({
-            valid: true,
-            payload: payload,
-            encryptedCode: encryptedCode,
-            message: 'License validated successfully'
+            success: true,
+            code: getScriptCode()
         });
 
     } catch (error) {
-        console.error('Validation error:', error);
-        return res.status(500).json({ valid: false, error: 'Server error' });
+        console.error('Error:', error);
+        return res.status(500).json({ error: 'Server error' });
     }
 }
