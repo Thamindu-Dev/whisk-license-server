@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         Whisk Bulk Prompter - Open Source
+// @name         Whisk Bulk Prompter
 // @namespace    http://tampermonkey.net/
 // @version      6.0
-// @description  Open source bulk prompting tool for Whisk AI - No license required
-// @author       Open Source
+// @description  Bulk prompting tool for Whisk AI
+// @author       Thamindu-Dev
 // @match        https://labs.google/fx/tools/whisk*
 // @match        https://labs.google.com/fx/tools/whisk*
 // @grant        GM_getValue
@@ -134,7 +134,6 @@
                 <div style="position:fixed;top:10px;right:10px;width:400px;background:#1a1a2e;border-radius:12px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,0.3);z-index:10000;font-family:Arial,sans-serif;color:#fff;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
                         <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter</h3>
-                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">Open Source</span>
                         <button id="whisk-close" style="background:none;border:none;color:#00d9ff;font-size:20px;cursor:pointer;margin-left:auto;">✕</button>
                     </div>
                     <textarea id="whisk-prompts" placeholder="Enter prompts (one per line)..." style="width:100%;height:120px;background:#16213e;border:1px solid #0f3460;border-radius:8px;padding:10px;color:#fff;resize:vertical;box-sizing:border-box;"></textarea>
@@ -177,7 +176,7 @@
             document.getElementById('whisk-csv').addEventListener('change', handleCSV);
             document.getElementById('whisk-close').addEventListener('click', () => panel.remove());
 
-            log('Whisk Bulk Prompter Ready - Open Source Version', 'success');
+            log('Whisk Bulk Prompter Ready v6.0', 'success');
         }
 
         function handleCSV(e) {

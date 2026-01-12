@@ -1,4 +1,4 @@
-// api/validate.js - Open Source Version
+// api/validate.js
 // No license validation required - serves the script directly
 
 // Simple in-memory rate limiting (resets on cold starts, but good enough for Vercel free tier)
@@ -26,7 +26,7 @@ function checkRateLimit(ip) {
 // Return the open source script code - no tiers, no restrictions
 function getScriptCode() {
     return `
-// WHISK BULK PROMPTER - Open Source Version
+// WHISK BULK PROMPTER
 // No license required, no limitations
 (function() {
     'use strict';
@@ -250,7 +250,6 @@ function getScriptCode() {
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <h3 style="margin:0;color:#00d9ff;">⚡ Whisk Bulk Prompter</h3>
-                        <span style="background:#00d9ff;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;">Open Source</span>
                     </div>
                     <div style="display:flex;gap:5px;">
                         <button id="whisk-settings-btn" style="background:none;border:none;color:#00d9ff;font-size:18px;cursor:pointer;" title="Settings">⚙️</button>
@@ -348,7 +347,7 @@ function getScriptCode() {
         });
 
         updateStats();
-        log('Whisk Bulk Prompter Ready - Open Source Version v6.0', 'success');
+        log('Whisk Bulk Prompter Ready v6.0', 'success');
     }
 
     function clearAll() {

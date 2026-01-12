@@ -17,7 +17,7 @@ export default async function handler(req, res) {
         forceUpdate: false,
         updateMessage: null,
         changelog: [
-            { version: '6.0', date: '2026-01-12', changes: ['Open source release - No license required', 'Unlimited bulk prompts', 'All features free'] }
+            { version: '6.0', date: '2026-01-12', changes: ['Unlimited bulk prompts', 'All features included', 'Performance improvements'] }
         ],
         downloadUrl: 'https://whisk-license-server-v458.vercel.app/userscript/whisk-bulk-prompter.user.js',
         announcementUrl: null

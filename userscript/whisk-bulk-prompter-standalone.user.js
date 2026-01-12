@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @version      6.0
 // @description  Standalone bulk prompting tool for Whisk AI - Works without server, PC only
-// @author       Open Source
+// @author       Thamindu-Dev
 // @match        https://labs.google/fx/tools/whisk*
 // @match        https://labs.google.com/fx/tools/whisk*
 // @grant        GM_notification
